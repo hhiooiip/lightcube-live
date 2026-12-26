@@ -79,6 +79,7 @@
   const statusButtons = Array.from(statusSeg.querySelectorAll("button[data-status]"));
   const prevBtn = $("prevBtn");
   const nextBtn = $("nextBtn");
+  const nextBtnLabel = $("nextBtnLabel");
   const groupSelect = $("groupSelect");
 
   const toastEl = $("toast");
@@ -374,8 +375,12 @@
     prevBtn.disabled = prevDisabled;
     prevBtn.title = state.status === "finished" ? "回到最后一组并继续答辩" : "切换到上一组";
 
-    nextBtn.disabled = busy || state.status === "finished";
-    nextBtn.title = state.current >= TOTAL ? "完成最后一组并结束决赛" : "切换到下一组";
+    const isFinished = state.status === "finished";
+    const nextFinishes = state.current >= TOTAL && !isFinished;
+    nextBtn.disabled = busy || isFinished;
+    if (nextBtnLabel) nextBtnLabel.textContent = isFinished ? "已结束" : nextFinishes ? "结束" : "下一组";
+    nextBtn.setAttribute("aria-label", isFinished ? "已结束" : nextFinishes ? "结束决赛" : "切换到下一组");
+    nextBtn.title = isFinished ? "决赛已结束" : nextFinishes ? "完成最后一组并结束决赛" : "切换到下一组（自动设为答辩中）";
   }
 
   function applyAdminUI() {
@@ -434,7 +439,7 @@
       return;
     }
     if (state.current <= 1) return;
-    patchState({ current: state.current - 1 });
+    patchState({ current: state.current - 1, status: "ongoing" });
   }
 
   function goNext() {
@@ -443,7 +448,8 @@
       patchState({ status: "finished" });
       return;
     }
-    patchState({ current: state.current + 1 });
+    // Stepping to the next group starts it immediately; no extra "答辩中" click needed.
+    patchState({ current: state.current + 1, status: "ongoing" });
   }
 
   function setStatus(nextStatus) {
@@ -615,9 +621,8 @@
   groupSelect.addEventListener("change", () => {
     const current = Number(groupSelect.value);
     if (!Number.isInteger(current)) return;
-    const patch = { current };
-    if (state.status === "finished") patch.status = "ongoing";
-    patchState(patch);
+    // Picking a group in the dropdown also starts it right away.
+    patchState({ current, status: "ongoing" });
   });
 
   prevBtn.addEventListener("click", goPrev);
@@ -925,7 +930,7 @@
     if (!mqttLibraryPromise) {
       mqttLibraryPromise = new Promise((resolve) => {
         const script = document.createElement("script");
-        script.src = "./js/vendor/mqtt.min.js?v=6";
+        script.src = "./js/vendor/mqtt.min.js?v=7";
         let done = false;
         const finish = () => {
           if (done) return;
@@ -1012,7 +1017,7 @@
   function loadStaticConfigScript() {
     return new Promise((resolve) => {
       const script = document.createElement("script");
-      script.src = `./js/static-config.js?v=6&retry=${Date.now()}`;
+      script.src = `./js/static-config.js?v=7&retry=${Date.now()}`;
       let done = false;
       const finish = () => {
         if (done) return;
