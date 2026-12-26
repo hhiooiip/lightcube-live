@@ -1032,8 +1032,27 @@
     client.on("error", markReconnecting);
   }
 
+  function loadStaticConfigScript() {
+    return new Promise((resolve) => {
+      const script = document.createElement("script");
+      script.src = `./js/static-config.js?retry=${Date.now()}`;
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        resolve(staticConfigValid());
+      };
+      script.onload = finish;
+      script.onerror = finish;
+      window.setTimeout(finish, 3000);
+      document.head.appendChild(script);
+    });
+  }
+
   async function enterStaticMode() {
     staticMode = true;
+    // Defensive retry: if the deferred config script was dropped on a slow network, fetch it once more.
+    if (!staticConfigValid()) await loadStaticConfigScript();
     staticConfig = staticConfigValid() ? window.LIGHTCUBE_STATIC : null;
     if (!staticConfig) {
       setConnection("offline");
