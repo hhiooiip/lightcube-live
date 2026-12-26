@@ -925,7 +925,7 @@
     if (!mqttLibraryPromise) {
       mqttLibraryPromise = new Promise((resolve) => {
         const script = document.createElement("script");
-        script.src = "./js/vendor/mqtt.min.js?v=4";
+        script.src = "./js/vendor/mqtt.min.js?v=5";
         let done = false;
         const finish = () => {
           if (done) return;
@@ -972,7 +972,7 @@
         clientId: staticClientId,
         clean: true,
         reconnectPeriod: 4000,
-        connectTimeout: 10000,
+        connectTimeout: 20000,
         keepalive: 30
       });
     } catch {
