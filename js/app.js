@@ -32,6 +32,7 @@
 
   const $ = (id) => document.getElementById(id);
 
+  const boardEl = document.querySelector(".board");
   const heroCopy = $("heroCopy");
   const stateEyebrow = $("stateEyebrow");
   const statusBadge = $("statusBadge");
@@ -108,6 +109,7 @@
   let latestSignedMessage = null;
   let lastValidStateAt = 0;
   let mqttLibraryPromise = null;
+  let activeViewTransition = null;
 
   // Resolves once the backend probe has decided between API mode and static MQTT mode.
   let modeReady;
@@ -255,10 +257,18 @@
   }
 
   // ---------- Rendering ----------
-  function animateHero() {
-    heroCopy.classList.remove("is-swapping");
-    void heroCopy.offsetWidth;
-    heroCopy.classList.add("is-swapping");
+  function prefersReducedMotion() {
+    return Boolean(
+      window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
+  }
+
+  // Fallback entrance for browsers without View Transitions.
+  function animateBoard() {
+    if (!boardEl) return;
+    boardEl.classList.remove("is-swapping");
+    void boardEl.offsetWidth;
+    boardEl.classList.add("is-swapping");
   }
 
   function applyState(next, options = {}) {
@@ -275,8 +285,34 @@
     const changed = normalized.current !== state.current || normalized.status !== state.status;
     state = normalized;
 
+    const animate = changed && options.animate !== false;
+    const useViewTransition =
+      animate &&
+      !prefersReducedMotion() &&
+      typeof document.startViewTransition === "function";
+
+    if (useViewTransition) {
+      try {
+        if (activeViewTransition && typeof activeViewTransition.skipTransition === "function") {
+          activeViewTransition.skipTransition();
+        }
+        const transition = document.startViewTransition(() => {
+          renderState();
+        });
+        activeViewTransition = transition;
+        transition.finished
+          .catch(() => {})
+          .finally(() => {
+            if (activeViewTransition === transition) activeViewTransition = null;
+          });
+        return;
+      } catch {
+        // Fall back to the CSS entrance animation if View Transitions are unavailable.
+      }
+    }
+
     renderState();
-    if (changed && options.animate !== false) animateHero();
+    if (animate) animateBoard();
   }
 
   function renderState() {
@@ -869,27 +905,41 @@
       new TextEncoder().encode(canonicalState(nextState))
     );
     const message = { v: 1, state: nextState, sig: toBase64Url(new Uint8Array(signature)) };
+    const previousMessage = latestSignedMessage;
+    const previousValidAt = lastValidStateAt;
 
-    await new Promise((resolve, reject) => {
-      let settled = false;
-      const timer = window.setTimeout(() => {
-        if (settled) return;
-        settled = true;
-        reject(new Error("同步超时，请重试"));
-      }, 4000);
-      staticClient.publish(stateTopic, JSON.stringify(message), { qos: 1, retain: false }, (error) => {
-        if (settled) return;
-        settled = true;
-        window.clearTimeout(timer);
-        if (error) reject(new Error("同步失败，请检查网络后重试"));
-        else resolve();
-      });
-    });
-
+    // Optimistic UI: switch immediately, then publish; roll back only if publishing fails.
     latestSignedMessage = message;
     lastValidStateAt = Date.now();
     saveStaticCache(message);
     applyState(nextState, { animate: true });
+
+    try {
+      await new Promise((resolve, reject) => {
+        let settled = false;
+        const timer = window.setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          reject(new Error("同步超时，请重试"));
+        }, 4000);
+        staticClient.publish(stateTopic, JSON.stringify(message), { qos: 1, retain: false }, (error) => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timer);
+          if (error) reject(new Error("同步失败，请检查网络后重试"));
+          else resolve();
+        });
+      });
+    } catch (error) {
+      if (state.updatedAt === nextState.updatedAt && previousMessage) {
+        latestSignedMessage = previousMessage;
+        lastValidStateAt = previousValidAt;
+        saveStaticCache(previousMessage);
+        applyState(previousMessage.state, { animate: true });
+      }
+      throw error;
+    }
+
     return nextState;
   }
 
@@ -943,7 +993,7 @@
     if (!mqttLibraryPromise) {
       mqttLibraryPromise = new Promise((resolve) => {
         const script = document.createElement("script");
-        script.src = "./js/vendor/mqtt.min.js?v=9";
+        script.src = "./js/vendor/mqtt.min.js?v=10";
         let done = false;
         const finish = () => {
           if (done) return;
@@ -1030,7 +1080,7 @@
   function loadStaticConfigScript() {
     return new Promise((resolve) => {
       const script = document.createElement("script");
-      script.src = `./js/static-config.js?v=9&retry=${Date.now()}`;
+      script.src = `./js/static-config.js?v=10&retry=${Date.now()}`;
       let done = false;
       const finish = () => {
         if (done) return;
