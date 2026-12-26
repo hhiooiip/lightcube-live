@@ -40,7 +40,6 @@
   const currentNumber = $("currentNumber");
   const teamName = $("teamName");
   const teamMeta = $("teamMeta");
-  const lastUpdated = $("lastUpdated");
 
   const nextPanel = $("nextPanel");
   const nextKicker = $("nextKicker");
@@ -289,7 +288,6 @@
     currentNumber.textContent = pad(displayNumber);
     teamName.textContent = team.name;
     teamMeta.textContent = `队长 ${team.leader} · 队伍编号 ${team.code ?? "—"} · 抽签 ${team.draw ?? "—"}`;
-    lastUpdated.textContent = `更新于 ${formatTime(state.updatedAt)}`;
     document.title = `第 ${pad(displayNumber)} 组 · ${team.name} | 第七届光立方大赛`;
 
     // "下一组" logic:
