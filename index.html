@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>第七届光立方大赛 · 决赛答辩现场进度</title>
   <meta name="description" content="第七届光立方大赛决赛答辩现场进度，实时查看当前答辩组、两支预备队伍与完整答辩顺序。">
-  <meta name="theme-color" content="#f6f7f9">
-  <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=10">
+  <meta name="theme-color" content="#f5f6f8">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=11">
   <link rel="preload" href="./fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./styles.css?v=10">
-  <script src="./js/teams.js?v=10" defer></script>
-  <script src="./js/static-config.js?v=10" defer></script>
-  <script src="./js/app.js?v=10" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=11">
+  <script src="./js/teams.js?v=11" defer></script>
+  <script src="./js/static-config.js?v=11" defer></script>
+  <script src="./js/app.js?v=11" defer></script>
 </head>
 <body data-status="upcoming">
   <div class="page">
@@ -31,10 +31,10 @@
       </a>
 
       <div class="header-actions">
-        <div class="live-pill" id="livePill" data-conn="connecting" role="status" aria-live="polite">
+        <button class="live-pill" id="livePill" type="button" data-conn="connecting" title="点击刷新同步" aria-live="polite">
           <span class="live-dot" aria-hidden="true"></span>
           <span id="syncLabel">连接中…</span>
-        </div>
+        </button>
         <button class="admin-btn" id="adminBtn" type="button">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="5" y="10" width="14" height="10" rx="2.5"/>
@@ -49,24 +49,25 @@
       <section class="board" aria-label="当前答辩进度">
         <div class="board-card" id="heroCopy">
           <div class="board-top">
-            <span class="eyebrow" id="stateEyebrow">决赛即将开始</span>
+            <span class="eyebrow" id="stateEyebrow">首组候场 · 01 / 16</span>
             <span class="status-badge" id="statusBadge" data-status="upcoming">
               <i aria-hidden="true"></i>
               <span id="statusText">即将开始</span>
             </span>
           </div>
 
-          <div class="current-block" aria-live="polite">
-            <span class="label" id="groupLabel">即将开始</span>
-            <div class="current-line">
-              <div class="current-number" aria-hidden="true">
-                <span class="number-prefix">第</span>
-                <span class="number-digits" id="currentNumber">01</span>
-                <span class="number-suffix">组</span>
+          <div class="current-stage" id="currentStage">
+            <div class="current-block" id="currentBlock" aria-live="polite">
+              <div class="current-line">
+                <div class="current-number" aria-hidden="true">
+                  <span class="number-prefix">第</span>
+                  <span class="number-digits" id="currentNumber">01</span>
+                  <span class="number-suffix">组</span>
+                </div>
+                <h1 class="team-name" id="teamName">你说的都队</h1>
               </div>
-              <h1 class="team-name" id="teamName">你说的都队</h1>
+              <div class="team-meta" id="teamMeta"></div>
             </div>
-            <p class="team-meta" id="teamMeta">队长 李其轩 · 队伍编号 13 · 抽签 2</p>
           </div>
         </div>
 
@@ -76,6 +77,17 @@
             <span class="reserve-count" id="reserveCount">2 支预备队伍</span>
           </div>
           <div class="reserve-list" id="reserveList"></div>
+        </div>
+
+        <div class="my-team-bar" id="myTeamBar" hidden aria-live="polite">
+          <div class="my-team-info">
+            <span class="my-team-tag">我的队伍</span>
+            <strong class="my-team-title" id="myTeamTitle"></strong>
+          </div>
+          <div class="my-team-right">
+            <span class="my-team-eta" id="myTeamEta"></span>
+            <button class="my-team-clear" id="myTeamClear" type="button" aria-label="取消标记我的队伍" title="取消标记">×</button>
+          </div>
         </div>
 
         <button class="teams-toggle" id="teamsToggle" type="button" aria-expanded="false" aria-controls="teamListPanel">
@@ -88,8 +100,11 @@
           </span>
         </button>
 
-        <div class="team-panel" id="teamListPanel" hidden>
-          <div class="team-grid" id="teamGrid"></div>
+        <div class="team-panel" id="teamListPanel" data-open="false" inert>
+          <div class="team-panel-inner">
+            <p class="team-panel-tip" id="teamPanelTip">点选队伍可标记为「我的队伍」，置顶提醒候场进度</p>
+            <div class="team-grid" id="teamGrid"></div>
+          </div>
         </div>
       </section>
     </main>
@@ -136,13 +151,14 @@
         <span class="dock-kicker">管理员</span>
         <strong>现场进度控制</strong>
       </div>
-      <span class="dock-sync" id="dockSync" role="status" aria-live="polite">已同步</span>
+      <button type="button" class="dock-sync" id="dockSync" role="status" aria-live="polite" title="同步状态">已同步</button>
       <button class="dock-logout" id="dockLogout" type="button">退出管理</button>
     </div>
     <div class="dock-body">
       <div class="dock-field">
         <label>现场状态</label>
-        <div class="segmented" id="statusSeg" role="group" aria-label="现场状态">
+        <div class="segmented" id="statusSeg" role="group" aria-label="现场状态" data-active-index="0">
+          <span class="seg-thumb" aria-hidden="true"></span>
           <button type="button" data-status="upcoming">即将开始</button>
           <button type="button" data-status="ongoing">答辩中</button>
           <button type="button" data-status="break">中场休息</button>
@@ -154,7 +170,7 @@
         <div class="group-switcher">
           <button type="button" id="prevBtn" aria-label="切换到上一组" title="切换到上一组"><span aria-hidden="true">←</span><span>上一组</span></button>
           <select id="groupSelect" aria-label="选择当前组别"></select>
-          <button type="button" id="nextBtn" aria-label="切换到下一组" title="切换到下一组"><span aria-hidden="true">→</span><span id="nextBtnLabel">下一组</span></button>
+          <button type="button" id="nextBtn" class="btn-next" aria-label="切换到下一组" title="切换到下一组"><span id="nextBtnLabel">下一组</span><span aria-hidden="true">→</span></button>
         </div>
       </div>
     </div>
