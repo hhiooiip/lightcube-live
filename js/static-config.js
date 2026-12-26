@@ -2,28 +2,28 @@
 window.LIGHTCUBE_STATIC = {
   "v": 1,
   "brokerUrl": "wss://broker.emqx.io:8084/mqtt",
-  "channel": "154ba38436017778a88e2fe3738f2669",
+  "channel": "418b51b68e70bb047773d0993573c7ee",
   "publicJwk": {
     "kty": "EC",
     "crv": "P-256",
-    "x": "mnFAU9RKonO3fP7-rvGHgqNuZ9nLQMFACWS6ufAbuG0",
-    "y": "9SLXH9yFgq0Meraf9ukh74-bwIliNBUlStZYsWh6pSQ"
+    "x": "hIOKDQm8_AOzR3QQJBb3h6ycb4K6fYOweDRFSM0eAnk",
+    "y": "bsuL7e_aNbKD29ktwb-cRkN8mjWdasCrsFQzm9KWza8"
   },
   "initialMessage": {
     "v": 1,
     "state": {
       "current": 1,
       "status": "upcoming",
-      "updatedAt": "2026-12-26T13:21:10.898Z"
+      "updatedAt": "2026-12-26T16:01:06.667Z"
     },
-    "sig": "OFZMD3VewbA1_vKIx-pyn1M64BbWJGtnoa-uA9kIb5795630bm7mJRZq_XL4phgAq-Kn-w44PWzogOyiFDx2IA"
+    "sig": "z6TDCprs49lzmtuvFp_ODNIImrGNFR5c7MKtqyB0nCFIUGox8n-hgLPFrJNkB9lpCitn1WJsSzt92MpFGrwdAQ"
   },
   "encryptedPrivateKey": {
     "alg": "AES-GCM",
     "kdf": "PBKDF2-SHA256",
     "iterations": 210000,
-    "salt": "KU4yOiJRjDh7ElJ7lEUCBQ",
-    "iv": "2vRHY6nm9JWjSudd",
-    "data": "JB1RWf7ivyMrGIc2mWK3jzOL0-EN9h6qKpDxqGb_K-c4yc7-W-ONTlo5dXYCVNr2F7xFFAET6dA1AJt5oK4Y-2aYiz-MqFE74BWIUessc6J918VzGWkDipPMuhKFkxdbREv58A59smkSnPhLUhHde0QYlN88oSy7sa_RIIv5azBunqo5N52GvcuWZU_sQBMIev0f1bg_37kDozopJd6uTCKKFGbxJmTjcs1jV6D6KzSsaHRWg7m8P-fkUZ8IkqttzMTi_NN1su5Z85gNlJdvxIsOdNDGCn6_lXDRHcAz"
+    "salt": "zFSKdq6gwpBUE1OXM3vxFw",
+    "iv": "A78OjZOkXuIeNKKw",
+    "data": "56ELg2O7fv9-DYtkCGnuYDnOxvNc7IBrMWqn7XkTZJraMmRQ27erp7dOyVosLvihR2yFfKEkImv2EKTPL2VoULIWnvTMGYmwqK4C1AIigHuKywvZKvKW9iW7kKpDdJ16fF87dtF5AHMTgLds97EvUX0H3qJF58quF1Up2EmxT6qa8YYJnJc2PYH4T5aDgC-xgEcD57gmHwUfRed26oYKeTXOhxpmU7S3z_BbqHXOSSxRoLW9a2IedISSgZcRktgeN32qp4OePBVK1efO6c5RyR66TZRZiE-uP1DGI4Xp"
   }
 };

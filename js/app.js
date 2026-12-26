@@ -925,7 +925,7 @@
     if (!mqttLibraryPromise) {
       mqttLibraryPromise = new Promise((resolve) => {
         const script = document.createElement("script");
-        script.src = "./js/vendor/mqtt.min.js?v=5";
+        script.src = "./js/vendor/mqtt.min.js?v=6";
         let done = false;
         const finish = () => {
           if (done) return;
@@ -1012,7 +1012,7 @@
   function loadStaticConfigScript() {
     return new Promise((resolve) => {
       const script = document.createElement("script");
-      script.src = `./js/static-config.js?retry=${Date.now()}`;
+      script.src = `./js/static-config.js?v=6&retry=${Date.now()}`;
       let done = false;
       const finish = () => {
         if (done) return;
