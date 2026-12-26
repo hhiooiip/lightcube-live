@@ -1,17 +1,18 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>第七届光立方大赛 · 决赛答辩现场进度</title>
   <meta name="description" content="第七届光立方大赛决赛答辩现场进度，实时查看当前答辩组、两支预备队伍与完整答辩顺序。">
-  <meta name="theme-color" content="#f5f6f8">
-  <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=11">
+  <meta name="theme-color" content="#f4f6f9">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=12">
   <link rel="preload" href="./fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./styles.css?v=11">
-  <script src="./js/teams.js?v=11" defer></script>
-  <script src="./js/static-config.js?v=11" defer></script>
-  <script src="./js/app.js?v=11" defer></script>
+  <script src="./js/theme-init.js?v=12"></script>
+  <link rel="stylesheet" href="./styles.css?v=12">
+  <script src="./js/teams.js?v=12" defer></script>
+  <script src="./js/static-config.js?v=12" defer></script>
+  <script src="./js/app.js?v=12" defer></script>
 </head>
 <body data-status="upcoming">
   <div class="page">
@@ -21,7 +22,7 @@
           <svg viewBox="0 0 32 32" fill="none">
             <path d="M16 3.5 27 9.8v12.4L16 28.5 5 22.2V9.8L16 3.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
             <path d="M5.4 10 16 16.2 26.6 10M16 16.2v12" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
-            <circle cx="16" cy="16.2" r="2.4" fill="currentColor"/>
+            <circle class="brand-core" cx="16" cy="16.2" r="2.6" fill="currentColor"/>
           </svg>
         </span>
         <span class="brand-text">
@@ -35,6 +36,26 @@
           <span class="live-dot" aria-hidden="true"></span>
           <span id="syncLabel">连接中…</span>
         </button>
+
+        <button class="icon-btn theme-btn" id="themeBtn" type="button" aria-label="切换深浅主题" title="切换深浅主题 (T)" aria-pressed="false">
+          <svg class="icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+        </button>
+
+        <button class="icon-btn stage-btn" id="stageBtn" type="button" aria-label="进入大屏投屏模式" title="大屏投屏模式 (F)" aria-pressed="false">
+          <svg class="icon-expand" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>
+          </svg>
+          <svg class="icon-compress" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/>
+          </svg>
+        </button>
+
         <button class="admin-btn" id="adminBtn" type="button">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="5" y="10" width="14" height="10" rx="2.5"/>
@@ -47,51 +68,78 @@
 
     <main>
       <section class="board" aria-label="当前答辩进度">
-        <div class="board-card" id="heroCopy">
-          <div class="board-top">
-            <span class="eyebrow" id="stateEyebrow">首组候场 · 01 / 16</span>
-            <span class="status-badge" id="statusBadge" data-status="upcoming">
-              <i aria-hidden="true"></i>
-              <span id="statusText">即将开始</span>
-            </span>
+        <div class="stage-grid">
+          <div class="board-card" id="heroCopy">
+            <div class="board-aura" aria-hidden="true"></div>
+            <div class="board-top">
+              <div class="board-top-left">
+                <span class="eyebrow" id="stateEyebrow">首组候场 · 01 / 16</span>
+                <span class="elapsed-pill" id="elapsedTimer" hidden aria-label="当前组已答辩时长">00:00</span>
+              </div>
+              <span class="status-badge" id="statusBadge" data-status="upcoming">
+                <i aria-hidden="true"></i>
+                <span id="statusText">即将开始</span>
+              </span>
+            </div>
+
+            <div class="current-stage" id="currentStage">
+              <div class="current-block" id="currentBlock" aria-live="polite">
+                <div class="current-line">
+                  <div class="current-number" aria-hidden="true">
+                    <span class="number-prefix">第</span>
+                    <span class="number-digits" id="currentNumber">01</span>
+                    <span class="number-suffix">组</span>
+                  </div>
+                  <div class="current-detail">
+                    <h1 class="team-name" id="teamName">你说的都队</h1>
+                    <div class="team-meta" id="teamMeta"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="progress-rail" id="progressRail" aria-hidden="true"></div>
           </div>
 
-          <div class="current-stage" id="currentStage">
-            <div class="current-block" id="currentBlock" aria-live="polite">
-              <div class="current-line">
-                <div class="current-number" aria-hidden="true">
-                  <span class="number-prefix">第</span>
-                  <span class="number-digits" id="currentNumber">01</span>
-                  <span class="number-suffix">组</span>
-                </div>
-                <h1 class="team-name" id="teamName">你说的都队</h1>
-              </div>
-              <div class="team-meta" id="teamMeta"></div>
+          <div class="reserve-panel" id="reservePanel">
+            <div class="reserve-head">
+              <span class="reserve-label" id="reserveLabel">即将开始</span>
+              <span class="reserve-count" id="reserveCount">2 支预备队伍</span>
+            </div>
+            <div class="reserve-list" id="reserveList"></div>
+          </div>
+        </div>
+
+        <div class="my-team-wrap" id="myTeamWrap" data-visible="false">
+          <div class="my-team-inner">
+          <div class="my-team-bar" id="myTeamBar" hidden aria-live="polite">
+            <div class="my-team-info">
+              <span class="my-team-tag">我的</span>
+              <strong class="my-team-title" id="myTeamTitle"></strong>
+            </div>
+            <div class="my-team-right">
+              <span class="my-team-eta" id="myTeamEta"></span>
+              <button class="my-team-sound" id="myTeamSound" type="button" aria-pressed="false" aria-label="开启候场提示音" title="开启/关闭候场提示音">
+                <svg class="sound-off" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M11 5 6 9H2v6h4l5 4V5Z"/>
+                  <path d="m22 9-6 6M16 9l6 6"/>
+                </svg>
+                <svg class="sound-on" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M11 5 6 9H2v6h4l5 4V5Z"/>
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/>
+                </svg>
+              </button>
+              <button class="my-team-clear" id="myTeamClear" type="button" aria-label="取消标记我的队伍" title="取消标记">×</button>
             </div>
           </div>
-        </div>
-
-        <div class="reserve-panel" id="reservePanel">
-          <div class="reserve-head">
-            <span class="reserve-label" id="reserveLabel">即将开始</span>
-            <span class="reserve-count" id="reserveCount">2 支预备队伍</span>
-          </div>
-          <div class="reserve-list" id="reserveList"></div>
-        </div>
-
-        <div class="my-team-bar" id="myTeamBar" hidden aria-live="polite">
-          <div class="my-team-info">
-            <span class="my-team-tag">我的队伍</span>
-            <strong class="my-team-title" id="myTeamTitle"></strong>
-          </div>
-          <div class="my-team-right">
-            <span class="my-team-eta" id="myTeamEta"></span>
-            <button class="my-team-clear" id="myTeamClear" type="button" aria-label="取消标记我的队伍" title="取消标记">×</button>
           </div>
         </div>
 
         <button class="teams-toggle" id="teamsToggle" type="button" aria-expanded="false" aria-controls="teamListPanel">
-          <span id="teamsToggleLabel">共 16 支队伍</span>
+          <span class="teams-toggle-left">
+            <span id="teamsToggleLabel">共 16 支队伍</span>
+            <span class="teams-toggle-sub" id="teamsToggleSub"></span>
+          </span>
           <span class="toggle-action">
             <span id="teamsToggleAction">查看全部顺序</span>
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -100,10 +148,19 @@
           </span>
         </button>
 
-        <div class="team-panel" id="teamListPanel" data-open="false" inert>
+        <div class="team-panel" id="teamListPanel" data-open="false" aria-hidden="true" inert>
           <div class="team-panel-inner">
-            <p class="team-panel-tip" id="teamPanelTip">点选队伍可标记为「我的队伍」，置顶提醒候场进度</p>
+            <div class="team-panel-bar">
+              <p class="team-panel-tip" id="teamPanelTip">点选队伍可标记为「我的队伍」，置顶提醒候场进度</p>
+              <button class="locate-btn" id="locateCurrentBtn" type="button">定位当前组</button>
+            </div>
             <div class="team-grid" id="teamGrid"></div>
+            <div class="team-legend" aria-hidden="true">
+              <span><i class="leg-dot is-current"></i>答辩中</span>
+              <span><i class="leg-dot is-next"></i>预备候场</span>
+              <span><i class="leg-dot is-upcoming"></i>待答辩</span>
+              <span><i class="leg-dot is-done"></i>已完成</span>
+            </div>
           </div>
         </div>
       </section>
@@ -115,7 +172,7 @@
   </div>
 
   <div class="modal" id="loginModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" hidden>
-    <div class="modal-card">
+    <div class="modal-card" id="modalCard">
       <button class="modal-close" id="modalClose" type="button" aria-label="关闭登录窗口">×</button>
       <div class="modal-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -166,7 +223,7 @@
         </div>
       </div>
       <div class="dock-field">
-        <label for="groupSelect">当前组别 <span>切换组别自动答辩中 · ← →</span></label>
+        <label for="groupSelect">当前组别 <span>切换组别自动答辩中 · ← → 切组 · F 投屏</span></label>
         <div class="group-switcher">
           <button type="button" id="prevBtn" aria-label="切换到上一组" title="切换到上一组"><span aria-hidden="true">←</span><span>上一组</span></button>
           <select id="groupSelect" aria-label="选择当前组别"></select>
