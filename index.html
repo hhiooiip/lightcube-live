@@ -47,9 +47,9 @@
     </header>
 
     <main>
-      <section class="hero" aria-label="当前答辩进度">
-        <div class="hero-copy" id="heroCopy">
-          <div class="hero-top">
+      <section class="board" aria-label="当前答辩进度">
+        <div class="board-card" id="heroCopy">
+          <div class="board-top">
             <span class="eyebrow" id="stateEyebrow">决赛即将开始</span>
             <span class="status-badge" id="statusBadge" data-status="upcoming">
               <i aria-hidden="true"></i>
@@ -57,101 +57,50 @@
             </span>
           </div>
 
-          <div class="hero-main" aria-live="polite">
-            <div class="group-block">
-              <span class="label" id="groupLabel">首组登场</span>
-              <div class="group-line">
-                <div class="group-number">
-                  <span class="group-prefix">第</span>
-                  <span class="group-digits" id="currentNumber">01</span>
-                  <span class="group-suffix">组</span>
-                </div>
-                <span class="group-total">共 16 组</span>
+          <div class="current-block" aria-live="polite">
+            <span class="label" id="groupLabel">即将开始</span>
+            <div class="current-line">
+              <div class="current-number" aria-hidden="true">
+                <span class="number-prefix">第</span>
+                <span class="number-digits" id="currentNumber">01</span>
+                <span class="number-suffix">组</span>
               </div>
-            </div>
-
-            <div class="team-block">
-              <span class="label" id="teamLabel">即将登场</span>
               <h1 class="team-name" id="teamName">你说的都队</h1>
-              <div class="team-meta">
-                <span class="meta-chip"><span>队伍编号</span><b id="teamCode">13</b></span>
-                <span class="meta-chip"><span>抽签序号</span><b id="drawNo">2</b></span>
-                <span class="meta-chip"><span>队长</span><b id="leader">李其轩</b></span>
-              </div>
             </div>
+            <p class="team-meta" id="teamMeta">队长 李其轩 · 队伍编号 13 · 抽签 2</p>
           </div>
+        </div>
 
-          <div class="progress" aria-label="答辩进度">
-            <div class="progress-head">
-              <span>大会进度</span>
-              <span><b id="doneCount">0</b> / <span id="totalCount">16</span> 已完成</span>
-            </div>
-            <div class="segments" id="progressSegments" aria-hidden="true"></div>
-            <div class="progress-foot">
-              <span>已完成 <b id="footDone">0</b> 组</span>
-              <span class="percent" id="progressPercent">0%</span>
-              <span>待答辩 <b id="footRemain">16</b> 组</span>
+        <div class="next-panel" id="nextPanel">
+          <span class="next-label" id="nextKicker">下一组</span>
+          <div class="next-row">
+            <span class="next-number" id="nextNumber">02</span>
+            <div class="next-info">
+              <strong id="nextName">孙浩康队</strong>
+              <span id="nextMeta">队长 袁子棋 · 队伍编号 14</span>
             </div>
           </div>
         </div>
-      </section>
 
-      <section class="overview-grid" aria-label="接下来与现场数据">
-        <article class="next-card" id="nextCard">
-          <div class="next-index">
-            <small id="nextIndexLabel">下一组</small>
-            <b id="nextIndexNumber">01</b>
-          </div>
-          <div class="next-info">
-            <span class="next-kicker" id="nextKicker">接下来</span>
-            <h2 class="next-name" id="nextName">你说的都队</h2>
-            <p class="next-meta" id="nextMeta">队伍编号 13 · 队长 李其轩</p>
-          </div>
-          <div class="next-arrow" id="nextArrow" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M5 12h14M13 6l6 6-6 6"/>
+        <button class="teams-toggle" id="teamsToggle" type="button" aria-expanded="false" aria-controls="teamListPanel">
+          <span id="teamsToggleLabel">共 16 支队伍</span>
+          <span class="toggle-action">
+            <span id="teamsToggleAction">查看全部顺序</span>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m6 9 6 6 6-6"/>
             </svg>
-          </div>
-        </article>
+          </span>
+        </button>
 
-        <div class="quick-stats">
-          <div class="stat">
-            <span>参赛队伍</span>
-            <b>16<small>支</small></b>
-          </div>
-          <div class="stat">
-            <span>当前进度</span>
-            <b><span id="statProgressNum">01</span><small> / 16</small></b>
-          </div>
-          <div class="stat">
-            <span>在线观看</span>
-            <b><span id="statViewers">—</span><small id="statViewersUnit"> 人</small></b>
-          </div>
+        <div class="team-panel" id="teamListPanel" hidden>
+          <div class="team-grid" id="teamGrid"></div>
         </div>
-      </section>
-
-      <section class="order-section" aria-labelledby="orderTitle">
-        <header class="section-head">
-          <h2 id="orderTitle">答辩顺序</h2>
-          <div class="legend" aria-hidden="true">
-            <span><i class="lg-done"></i>已完成</span>
-            <span><i class="lg-current"></i>进行中</span>
-            <span><i class="lg-upcoming"></i>待答辩</span>
-          </div>
-        </header>
-        <div class="team-grid" id="teamGrid"></div>
       </section>
     </main>
 
     <footer class="site-footer">
-      <div class="footer-brand">
-        <strong>第七届光立方大赛</strong>
-        <span>决赛答辩 · 现场进度</span>
-      </div>
-      <div class="footer-meta">
-        <span>进度由现场管理员实时更新</span>
-        <span id="lastUpdated">最近同步 —</span>
-      </div>
+      <span>第七届光立方大赛 · 决赛答辩现场</span>
+      <span id="lastUpdated">更新于 —</span>
     </footer>
   </div>
 

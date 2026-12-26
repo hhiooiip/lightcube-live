@@ -11,26 +11,22 @@
     upcoming: {
       eyebrow: "决赛即将开始",
       badge: "即将开始",
-      groupLabel: "首组登场",
-      teamLabel: "即将登场"
+      groupLabel: "即将开始"
     },
     ongoing: {
       eyebrow: "当前进行",
       badge: "答辩进行中",
-      groupLabel: "当前组别",
-      teamLabel: "现在进行"
+      groupLabel: "当前组别"
     },
     break: {
       eyebrow: "中场休息",
       badge: "中场休息",
-      groupLabel: "稍后继续",
-      teamLabel: "稍后登场"
+      groupLabel: "稍后继续"
     },
     finished: {
-      eyebrow: "决赛圆满结束",
+      eyebrow: "决赛已结束",
       badge: "已结束",
-      groupLabel: "最后一组",
-      teamLabel: "压轴队伍"
+      groupLabel: "最后一组"
     }
   };
 
@@ -41,33 +37,22 @@
   const statusBadge = $("statusBadge");
   const statusText = $("statusText");
   const groupLabel = $("groupLabel");
-  const teamLabel = $("teamLabel");
   const currentNumber = $("currentNumber");
   const teamName = $("teamName");
-  const teamCode = $("teamCode");
-  const drawNo = $("drawNo");
-  const leader = $("leader");
-  const doneCountEl = $("doneCount");
-  const totalCountEl = $("totalCount");
-  const footDone = $("footDone");
-  const footRemain = $("footRemain");
-  const progressPercent = $("progressPercent");
-  const progressSegments = $("progressSegments");
+  const teamMeta = $("teamMeta");
   const lastUpdated = $("lastUpdated");
 
-  const nextCard = $("nextCard");
-  const nextIndexLabel = $("nextIndexLabel");
-  const nextIndexNumber = $("nextIndexNumber");
+  const nextPanel = $("nextPanel");
   const nextKicker = $("nextKicker");
+  const nextNumber = $("nextNumber");
   const nextName = $("nextName");
   const nextMeta = $("nextMeta");
-  const nextArrow = $("nextArrow");
-
-  const statProgressNum = $("statProgressNum");
-  const statViewers = $("statViewers");
-  const statViewersUnit = $("statViewersUnit");
 
   const teamGrid = $("teamGrid");
+  const teamsToggle = $("teamsToggle");
+  const teamsToggleLabel = $("teamsToggleLabel");
+  const teamsToggleAction = $("teamsToggleAction");
+  const teamListPanel = $("teamListPanel");
 
   const livePill = $("livePill");
   const syncLabel = $("syncLabel");
@@ -102,7 +87,6 @@
   let state = { current: 1, status: "upcoming", updatedAt: null };
   let configured = true;
   let authenticated = false;
-  let viewers = 0;
   let busy = false;
   let modalMode = "login";
   let modalHideTimer = 0;
@@ -128,14 +112,6 @@
   const pad = (value) => String(value).padStart(2, "0");
 
   // ---------- Build static pieces ----------
-  const segEls = [];
-  for (let i = 0; i < TOTAL; i += 1) {
-    const seg = document.createElement("span");
-    seg.className = "seg";
-    progressSegments.appendChild(seg);
-    segEls.push(seg);
-  }
-
   const cardEls = teams.map((team, index) => {
     const card = document.createElement("article");
     card.className = "team-card is-upcoming";
@@ -191,7 +167,14 @@
     groupSelect.appendChild(option);
   });
 
-  totalCountEl.textContent = String(TOTAL);
+  teamsToggleLabel.textContent = `共 ${TOTAL} 支队伍`;
+  teamsToggle.addEventListener("click", () => {
+    const open = teamsToggle.getAttribute("aria-expanded") !== "true";
+    teamsToggle.setAttribute("aria-expanded", open ? "true" : "false");
+    teamsToggle.classList.toggle("is-open", open);
+    teamListPanel.hidden = !open;
+    teamsToggleAction.textContent = open ? "收起" : "查看全部顺序";
+  });
 
   // ---------- Helpers ----------
   function showToast(message, type = "success") {
@@ -298,90 +281,56 @@
     const displayNumber = isFinished ? TOTAL : state.current;
     const team = teams[displayIndex];
 
-    let doneCount = 0;
-    if (isFinished) doneCount = TOTAL;
-    else if (status === "upcoming") doneCount = 0;
-    else doneCount = idx;
-
-    const percent = Math.round((doneCount / TOTAL) * 100);
-
     document.body.dataset.status = status;
     stateEyebrow.textContent = meta.eyebrow;
     statusBadge.dataset.status = status;
     statusText.textContent = meta.badge;
     groupLabel.textContent = meta.groupLabel;
-    teamLabel.textContent = meta.teamLabel;
     currentNumber.textContent = pad(displayNumber);
     teamName.textContent = team.name;
-    teamCode.textContent = team.code || "—";
-    drawNo.textContent = team.draw !== undefined ? String(team.draw) : "—";
-    leader.textContent = team.leader;
-
-    doneCountEl.textContent = String(doneCount);
-    footDone.textContent = String(doneCount);
-    footRemain.textContent = String(TOTAL - doneCount);
-    progressPercent.textContent = `${percent}%`;
-    statProgressNum.textContent = pad(displayNumber);
-    lastUpdated.textContent = `最近同步 ${formatTime(state.updatedAt)}`;
+    teamMeta.textContent = `队长 ${team.leader} · 队伍编号 ${team.code ?? "—"} · 抽签 ${team.draw ?? "—"}`;
+    lastUpdated.textContent = `更新于 ${formatTime(state.updatedAt)}`;
     document.title = `第 ${pad(displayNumber)} 组 · ${team.name} | 第七届光立方大赛`;
 
-    segEls.forEach((seg, i) => {
-      seg.classList.toggle("is-done", i < doneCount);
-      const isCurrent = !isFinished && i === idx;
-      seg.classList.toggle("is-current", isCurrent);
-    });
-
-    // Next up card + team list states
+    // "下一组" logic:
+    // - ongoing / upcoming: the group after the current one
+    // - break: the group that resumes after the break (the current group)
+    // - finished: no next group
     let nextIndex = null;
-    if (!isFinished) {
-      if (status === "ongoing") {
-        nextIndex = idx + 1 < TOTAL ? idx + 1 : null;
-      } else {
-        nextIndex = idx;
-      }
-    }
-
-    nextCard.classList.toggle("is-finished", isFinished);
-    nextArrow.hidden = isFinished || nextIndex === null;
+    let nextLabelText = "下一组";
 
     if (isFinished) {
-      nextIndexLabel.textContent = "已结束";
-      nextIndexNumber.textContent = "✓";
-      nextIndexNumber.classList.add("is-word");
-      nextKicker.textContent = "全部完成";
-      nextName.textContent = `${TOTAL} 支队伍已完成答辩`;
-      nextMeta.textContent = "感谢每一束光，第七届光立方大赛决赛圆满结束";
-    } else if (nextIndex === null) {
-      nextIndexLabel.textContent = "最后一组";
-      nextIndexNumber.textContent = pad(TOTAL);
-      nextIndexNumber.classList.remove("is-word");
-      nextKicker.textContent = "压轴进行中";
-      nextName.textContent = team.name;
-      nextMeta.textContent = "本组为最后一组，全部答辩即将结束";
-    } else {
-      const nextTeam = teams[nextIndex];
-      nextIndexLabel.textContent = "下一组";
-      nextIndexNumber.textContent = pad(nextIndex + 1);
-      nextIndexNumber.classList.remove("is-word");
-      if (status === "break") {
-        nextKicker.textContent = nextIndex === idx ? "休息结束后继续" : "接下来";
-      } else if (status === "upcoming") {
-        nextKicker.textContent = "即将登场";
-      } else {
-        nextKicker.textContent = "接下来";
-      }
-      nextName.textContent = nextTeam.name;
-      nextMeta.textContent = `队伍编号 ${nextTeam.code} · 队长 ${nextTeam.leader}`;
+      nextLabelText = "已结束";
+    } else if (status === "break") {
+      nextIndex = idx;
+      nextLabelText = "休息后继续";
+    } else if (idx + 1 < TOTAL) {
+      nextIndex = idx + 1;
     }
 
-    const nextListIndex =
-      status === "ongoing" && idx + 1 < TOTAL ? idx + 1 : (status === "upcoming" || status === "break") ? idx : -1;
+    nextPanel.classList.toggle("is-empty", nextIndex === null);
+    nextKicker.textContent = nextLabelText;
+
+    if (isFinished) {
+      nextNumber.textContent = "✓";
+      nextName.textContent = "决赛圆满结束";
+      nextMeta.textContent = `全部 ${TOTAL} 支队伍已完成答辩`;
+    } else if (nextIndex === null) {
+      nextNumber.textContent = pad(TOTAL);
+      nextName.textContent = "本组为最后一组";
+      nextMeta.textContent = "本组答辩结束后，全部赛程完成";
+    } else {
+      const nextTeam = teams[nextIndex];
+      nextNumber.textContent = pad(nextIndex + 1);
+      nextName.textContent = nextTeam.name;
+      nextMeta.textContent = `队长 ${nextTeam.leader} · 队伍编号 ${nextTeam.code ?? "—"}`;
+    }
 
     teams.forEach((_, i) => {
       let cardState = "upcoming";
       if (isFinished || i < idx) cardState = "done";
-      else if (i === idx) cardState = status === "ongoing" ? "current" : "next";
-      else if (i === nextListIndex) cardState = "next";
+      else if (i === idx) cardState = "current";
+      else if (i === nextIndex) cardState = "next";
 
       const entry = cardEls[i];
       entry.card.classList.remove("is-done", "is-current", "is-next", "is-upcoming");
@@ -389,27 +338,18 @@
 
       let label = "待答辩";
       if (cardState === "done") label = "已完成";
-      else if (cardState === "current") label = "进行中";
-      else if (cardState === "next") {
-        if (status === "upcoming") label = "即将开始";
-        else if (status === "break") label = i === idx ? "休息后继续" : "待答辩";
-        else label = "下一组";
+      else if (cardState === "current") {
+        if (status === "break") label = "休息后继续";
+        else if (status === "upcoming") label = "即将开始";
+        else label = "进行中";
+      } else if (cardState === "next") {
+        label = "下一组";
       }
       entry.stateLabel.textContent = label;
 
       if (i === displayIndex) entry.card.setAttribute("aria-current", "step");
       else entry.card.removeAttribute("aria-current");
     });
-  }
-
-  function renderPresence() {
-    if (staticMode) {
-      statViewersUnit.hidden = true;
-      statViewers.textContent = "实时";
-      return;
-    }
-    statViewersUnit.hidden = false;
-    statViewers.textContent = viewers > 0 ? String(viewers) : "—";
   }
 
   // ---------- Admin controls ----------
@@ -1063,7 +1003,6 @@
     helloTopic = `lightcube/${staticConfig.channel}/hello`;
     configured = true;
     authenticated = false;
-    viewers = 0;
 
     // Embedded initial signed state gives an instant first paint.
     await acceptStaticMessage(staticConfig.initialMessage, false).catch(() => {});
@@ -1081,7 +1020,6 @@
     }
 
     applyAdminUI();
-    renderPresence();
     connectStaticMqtt();
   }
 
@@ -1115,17 +1053,6 @@
       }
     });
 
-    source.addEventListener("presence", (message) => {
-      if (eventSource !== source) return;
-      try {
-        const data = JSON.parse(message.data);
-        viewers = Math.max(0, Number(data.viewers) || 0);
-        renderPresence();
-      } catch {
-        // Ignore malformed frames.
-      }
-    });
-
     source.onerror = () => {
       if (eventSource !== source) return;
       setConnection("connecting");
@@ -1142,10 +1069,6 @@
     try {
       const data = await api("/api/state");
       applyState(data.state, { animate: true });
-      if (typeof data.viewers === "number") {
-        viewers = Math.max(0, data.viewers);
-        renderPresence();
-      }
       configured = Boolean(data.configured);
     } catch {
       // Keep showing the last known state; SSE or the next poll will recover.
@@ -1177,9 +1100,7 @@
 
     try {
       configured = Boolean(backendData.configured);
-      viewers = Math.max(0, Number(backendData.viewers) || 0);
       applyState(backendData.state, { animate: false });
-      renderPresence();
     } catch {
       setConnection("offline");
     }
@@ -1203,7 +1124,6 @@
 
   // ---------- Boot ----------
   renderState();
-  renderPresence();
   applyAdminUI();
   setConnection("connecting");
   loadInitial();
