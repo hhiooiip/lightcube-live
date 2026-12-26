@@ -41,11 +41,10 @@
   const teamName = $("teamName");
   const teamMeta = $("teamMeta");
 
-  const nextPanel = $("nextPanel");
-  const nextKicker = $("nextKicker");
-  const nextNumber = $("nextNumber");
-  const nextName = $("nextName");
-  const nextMeta = $("nextMeta");
+  const reservePanel = $("reservePanel");
+  const reserveLabel = $("reserveLabel");
+  const reserveCount = $("reserveCount");
+  const reserveList = $("reserveList");
 
   const teamGrid = $("teamGrid");
   const teamsToggle = $("teamsToggle");
@@ -299,59 +298,73 @@
     teamMeta.textContent = `队长 ${team.leader} · 队伍编号 ${team.code ?? "—"} · 抽签 ${team.draw ?? "—"}`;
     document.title = `第 ${pad(displayNumber)} 组 · ${team.name} | 第七届光立方大赛`;
 
-    // "下一组" logic:
-    // - ongoing / upcoming: the group after the current one
-    // - break: the group that resumes after the break (the current group)
-    // - finished: no next group
-    let nextIndex = null;
-    let nextLabelText = "下一组";
-
-    if (isFinished) {
-      nextLabelText = "已结束";
-    } else if (status === "break") {
-      nextIndex = idx;
-      nextLabelText = "休息后继续";
-    } else if (idx + 1 < TOTAL) {
-      nextIndex = idx + 1;
+    // 预备队伍：始终是当前组之后的两个组，两支都标为“即将开始”。
+    const reserveIndexes = [];
+    if (!isFinished) {
+      if (idx + 1 < TOTAL) reserveIndexes.push(idx + 1);
+      if (idx + 2 < TOTAL) reserveIndexes.push(idx + 2);
     }
 
-    nextPanel.classList.toggle("is-empty", nextIndex === null);
-    nextKicker.textContent = nextLabelText;
+    reservePanel.classList.toggle("is-finished", isFinished);
+    reservePanel.classList.toggle("is-empty", reserveIndexes.length === 0);
+    reserveList.replaceChildren();
 
     if (isFinished) {
-      nextNumber.textContent = "✓";
-      nextName.textContent = "决赛圆满结束";
-      nextMeta.textContent = `全部 ${TOTAL} 支队伍已完成答辩`;
-    } else if (nextIndex === null) {
-      nextNumber.textContent = pad(TOTAL);
-      nextName.textContent = "本组为最后一组";
-      nextMeta.textContent = "本组答辩结束后，全部赛程完成";
+      reserveLabel.textContent = "已结束";
+      reserveCount.textContent = "";
+      const empty = document.createElement("div");
+      empty.className = "reserve-empty";
+      empty.textContent = `决赛圆满结束 · 全部 ${TOTAL} 支队伍已完成答辩`;
+      reserveList.appendChild(empty);
+    } else if (reserveIndexes.length === 0) {
+      reserveLabel.textContent = "预备队伍";
+      reserveCount.textContent = "";
+      const empty = document.createElement("div");
+      empty.className = "reserve-empty";
+      empty.textContent = "本组为最后一组，暂无预备队伍";
+      reserveList.appendChild(empty);
     } else {
-      const nextTeam = teams[nextIndex];
-      nextNumber.textContent = pad(nextIndex + 1);
-      nextName.textContent = nextTeam.name;
-      nextMeta.textContent = `队长 ${nextTeam.leader} · 队伍编号 ${nextTeam.code ?? "—"}`;
+      reserveLabel.textContent = "即将开始";
+      reserveCount.textContent = `${reserveIndexes.length} 支预备队伍`;
+      reserveIndexes.forEach((i) => {
+        const nextTeam = teams[i];
+        const row = document.createElement("div");
+        row.className = "reserve-row";
+        const number = document.createElement("span");
+        number.className = "reserve-number";
+        number.textContent = pad(i + 1);
+        const info = document.createElement("div");
+        info.className = "reserve-info";
+        const name = document.createElement("strong");
+        name.textContent = nextTeam.name;
+        const details = document.createElement("span");
+        details.textContent = `队长 ${nextTeam.leader} · 队伍编号 ${nextTeam.code ?? "—"}`;
+        info.append(name, details);
+        row.append(number, info);
+        reserveList.appendChild(row);
+      });
     }
 
     teams.forEach((_, i) => {
-      let cardState = "upcoming";
-      if (isFinished || i < idx) cardState = "done";
-      else if (i === idx) cardState = "current";
-      else if (i === nextIndex) cardState = "next";
-
       const entry = cardEls[i];
       entry.card.classList.remove("is-done", "is-current", "is-next", "is-upcoming");
-      entry.card.classList.add(`is-${cardState}`);
 
+      let cardState = "upcoming";
       let label = "待答辩";
-      if (cardState === "done") label = "已完成";
-      else if (cardState === "current") {
+      if (isFinished || i < idx) {
+        cardState = "done";
+        label = "已完成";
+      } else if (i === idx) {
+        cardState = "current";
         if (status === "break") label = "休息后继续";
         else if (status === "upcoming") label = "即将开始";
-        else label = "进行中";
-      } else if (cardState === "next") {
-        label = "下一组";
+        else label = "答辩中";
+      } else if (reserveIndexes.includes(i)) {
+        cardState = "next";
+        label = "即将开始";
       }
+
+      entry.card.classList.add(`is-${cardState}`);
       entry.stateLabel.textContent = label;
 
       if (i === displayIndex) entry.card.setAttribute("aria-current", "step");
@@ -930,7 +943,7 @@
     if (!mqttLibraryPromise) {
       mqttLibraryPromise = new Promise((resolve) => {
         const script = document.createElement("script");
-        script.src = "./js/vendor/mqtt.min.js?v=7";
+        script.src = "./js/vendor/mqtt.min.js?v=8";
         let done = false;
         const finish = () => {
           if (done) return;
@@ -1017,7 +1030,7 @@
   function loadStaticConfigScript() {
     return new Promise((resolve) => {
       const script = document.createElement("script");
-      script.src = `./js/static-config.js?v=7&retry=${Date.now()}`;
+      script.src = `./js/static-config.js?v=8&retry=${Date.now()}`;
       let done = false;
       const finish = () => {
         if (done) return;

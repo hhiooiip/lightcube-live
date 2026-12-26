@@ -6,12 +6,12 @@
   <title>第七届光立方大赛 · 决赛答辩现场进度</title>
   <meta name="description" content="第七届光立方大赛决赛答辩现场进度，实时查看当前进行到第几组、下一组队伍与完整答辩顺序。">
   <meta name="theme-color" content="#f6f7f9">
-  <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=7">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=8">
   <link rel="preload" href="./fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./styles.css?v=7">
-  <script src="./js/teams.js?v=7" defer></script>
-  <script src="./js/static-config.js?v=7" defer></script>
-  <script src="./js/app.js?v=7" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=8">
+  <script src="./js/teams.js?v=8" defer></script>
+  <script src="./js/static-config.js?v=8" defer></script>
+  <script src="./js/app.js?v=8" defer></script>
 </head>
 <body data-status="upcoming">
   <div class="page">
@@ -70,15 +70,12 @@
           </div>
         </div>
 
-        <div class="next-panel" id="nextPanel">
-          <span class="next-label" id="nextKicker">下一组</span>
-          <div class="next-row">
-            <span class="next-number" id="nextNumber">02</span>
-            <div class="next-info">
-              <strong id="nextName">孙浩康队</strong>
-              <span id="nextMeta">队长 袁子棋 · 队伍编号 14</span>
-            </div>
+        <div class="reserve-panel" id="reservePanel">
+          <div class="reserve-head">
+            <span class="reserve-label" id="reserveLabel">即将开始</span>
+            <span class="reserve-count" id="reserveCount">2 支预备队伍</span>
           </div>
+          <div class="reserve-list" id="reserveList"></div>
         </div>
 
         <button class="teams-toggle" id="teamsToggle" type="button" aria-expanded="false" aria-controls="teamListPanel">
