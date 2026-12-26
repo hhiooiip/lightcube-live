@@ -345,14 +345,14 @@
     nextArrow.hidden = isFinished || nextIndex === null;
 
     if (isFinished) {
-      nextIndexLabel.textContent = "FINISHED";
+      nextIndexLabel.textContent = "已结束";
       nextIndexNumber.textContent = "✓";
       nextIndexNumber.classList.add("is-word");
       nextKicker.textContent = "全部完成";
       nextName.textContent = `${TOTAL} 支队伍已完成答辩`;
       nextMeta.textContent = "感谢每一束光，第七届光立方大赛决赛圆满结束";
     } else if (nextIndex === null) {
-      nextIndexLabel.textContent = "LAST GROUP";
+      nextIndexLabel.textContent = "最后一组";
       nextIndexNumber.textContent = pad(TOTAL);
       nextIndexNumber.classList.remove("is-word");
       nextKicker.textContent = "压轴进行中";
@@ -360,7 +360,7 @@
       nextMeta.textContent = "本组为最后一组，全部答辩即将结束";
     } else {
       const nextTeam = teams[nextIndex];
-      nextIndexLabel.textContent = "UP NEXT";
+      nextIndexLabel.textContent = "下一组";
       nextIndexNumber.textContent = pad(nextIndex + 1);
       nextIndexNumber.classList.remove("is-word");
       if (status === "break") {
