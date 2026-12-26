@@ -1,0 +1,16 @@
+{
+  "name": "lightcube-live",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "第七届光立方大赛决赛答辩现场进度站",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "deploy:temporary": "npx wrangler deploy --temporary",
+    "deploy": "npx wrangler deploy"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

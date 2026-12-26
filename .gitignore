@@ -1,0 +1,16 @@
+# Local runtime data
+.data/
+.wrangler/
+.dev.vars
+.env
+.env.*
+!.env.example
+
+# Local credentials / handoff notes
+.lightcube-admin.txt
+
+# Dependencies and logs
+node_modules/
+*.log
+.DS_Store
+Thumbs.db

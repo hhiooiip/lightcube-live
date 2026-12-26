@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>第七届光立方大赛 · 决赛答辩现场进度</title>
+  <meta name="description" content="第七届光立方大赛决赛答辩现场进度，实时查看当前进行到第几组、下一组队伍与完整答辩顺序。">
+  <meta name="theme-color" content="#05060f">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="preload" href="/fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/js/teams.js" defer></script>
+  <script src="/js/app.js" defer></script>
+</head>
+<body data-status="upcoming">
+  <div class="backdrop" aria-hidden="true"></div>
+
+  <div class="page">
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="第七届光立方大赛 决赛现场">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none">
+            <path d="M16 3.5 27 9.8v12.4L16 28.5 5 22.2V9.8L16 3.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+            <path d="M5.4 10 16 16.2 26.6 10M16 16.2v12" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+            <circle cx="16" cy="16.2" r="2.4" fill="currentColor"/>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <strong>光立方 <em>07</em></strong>
+          <span>第七届 · 决赛答辩现场</span>
+        </span>
+      </a>
+
+      <div class="header-actions">
+        <div class="live-pill" id="livePill" data-conn="connecting" role="status" aria-live="polite">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span id="syncLabel">连接中…</span>
+        </div>
+        <button class="admin-btn" id="adminBtn" type="button">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="5" y="10" width="14" height="10" rx="2.5"/>
+            <path d="M8 10V7.5a4 4 0 0 1 8 0V10"/>
+          </svg>
+          <span id="adminBtnLabel">管理员登录</span>
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero" aria-label="当前答辩进度">
+        <div class="hero-copy" id="heroCopy">
+          <div class="hero-top">
+            <span class="eyebrow" id="stateEyebrow">决赛即将开始</span>
+            <span class="status-badge" id="statusBadge" data-status="upcoming">
+              <i aria-hidden="true"></i>
+              <span id="statusText">即将开始</span>
+            </span>
+          </div>
+
+          <div class="hero-main" aria-live="polite">
+            <div class="group-block">
+              <span class="label" id="groupLabel">首组登场</span>
+              <div class="group-line">
+                <div class="group-number">
+                  <span class="group-prefix">第</span>
+                  <span class="group-digits" id="currentNumber">01</span>
+                  <span class="group-suffix">组</span>
+                </div>
+                <span class="group-total">共 16 组</span>
+              </div>
+            </div>
+
+            <div class="team-block">
+              <span class="label" id="teamLabel">即将登场</span>
+              <h1 class="team-name" id="teamName">你说的都队</h1>
+              <div class="team-meta">
+                <span class="meta-chip"><span>队伍编号</span><b id="teamCode">13</b></span>
+                <span class="meta-chip"><span>抽签序号</span><b id="drawNo">2</b></span>
+                <span class="meta-chip"><span>队长</span><b id="leader">李其轩</b></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="progress" aria-label="答辩进度">
+            <div class="progress-head">
+              <span>大会进度</span>
+              <span><b id="doneCount">0</b> / <span id="totalCount">16</span> 已完成</span>
+            </div>
+            <div class="segments" id="progressSegments" aria-hidden="true"></div>
+            <div class="progress-foot">
+              <span>已完成 <b id="footDone">0</b> 组</span>
+              <span class="percent" id="progressPercent">0%</span>
+              <span>待答辩 <b id="footRemain">16</b> 组</span>
+            </div>
+          </div>
+        </div>
+
+        <aside class="hero-visual" aria-hidden="true">
+          <span class="visual-tag">LIGHT CUBE · 07</span>
+          <div class="visual-aura"></div>
+          <div class="orbit orbit-a"></div>
+          <div class="orbit orbit-b"></div>
+          <div class="cube-stage">
+            <div class="cube">
+              <span class="cube-face face-front"></span>
+              <span class="cube-face face-back"></span>
+              <span class="cube-face face-right"></span>
+              <span class="cube-face face-left"></span>
+              <span class="cube-face face-top"></span>
+              <span class="cube-face face-bottom"></span>
+              <span class="cube-core"></span>
+            </div>
+          </div>
+          <span class="spark spark-1"></span>
+          <span class="spark spark-2"></span>
+          <span class="spark spark-3"></span>
+          <span class="spark spark-4"></span>
+          <div class="visual-caption"><span class="caption-dot"></span>光立方 · 让创意发光</div>
+        </aside>
+      </section>
+
+      <section class="overview-grid" aria-label="接下来与现场数据">
+        <article class="next-card" id="nextCard">
+          <div class="next-index">
+            <small id="nextIndexLabel">UP NEXT</small>
+            <b id="nextIndexNumber">01</b>
+          </div>
+          <div class="next-info">
+            <span class="next-kicker" id="nextKicker">接下来</span>
+            <h2 class="next-name" id="nextName">你说的都队</h2>
+            <p class="next-meta" id="nextMeta">队伍编号 13 · 队长 李其轩</p>
+          </div>
+          <div class="next-arrow" id="nextArrow" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12h14M13 6l6 6-6 6"/>
+            </svg>
+          </div>
+        </article>
+
+        <div class="quick-stats">
+          <div class="stat">
+            <span>参赛队伍</span>
+            <b>16<small>支</small></b>
+          </div>
+          <div class="stat">
+            <span>当前进度</span>
+            <b><span id="statProgressNum">01</span><small> / 16</small></b>
+          </div>
+          <div class="stat">
+            <span>在线观看</span>
+            <b><span id="statViewers">—</span><small> 人</small></b>
+          </div>
+        </div>
+      </section>
+
+      <section class="order-section" aria-labelledby="orderTitle">
+        <header class="section-head">
+          <div>
+            <span class="eyebrow">ORDER OF PRESENTATION</span>
+            <h2 id="orderTitle">答辩顺序</h2>
+          </div>
+          <div class="legend" aria-hidden="true">
+            <span><i class="lg-done"></i>已完成</span>
+            <span><i class="lg-current"></i>进行中</span>
+            <span><i class="lg-upcoming"></i>待答辩</span>
+          </div>
+        </header>
+        <div class="team-grid" id="teamGrid"></div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="footer-brand">
+        <strong>第七届光立方大赛</strong>
+        <span>决赛答辩 · 现场进度</span>
+      </div>
+      <div class="footer-meta">
+        <span>进度由现场管理员实时更新</span>
+        <span id="lastUpdated">最近同步 —</span>
+      </div>
+    </footer>
+  </div>
+
+  <div class="modal" id="loginModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" hidden>
+    <div class="modal-card">
+      <button class="modal-close" id="modalClose" type="button" aria-label="关闭登录窗口">×</button>
+      <div class="modal-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="5" y="10" width="14" height="10" rx="2.5"/>
+          <path d="M8 10V7.5a4 4 0 0 1 8 0V10"/>
+        </svg>
+      </div>
+      <h2 id="modalTitle">管理员登录</h2>
+      <p class="modal-sub" id="modalSub">登录后可手动切换当前答辩组别与现场状态，所有观众页面会立即同步。</p>
+      <form class="modal-form" id="loginForm" novalidate>
+        <div class="field" id="loginFields">
+          <label for="loginPassword">管理员密码</label>
+          <input id="loginPassword" name="password" type="password" autocomplete="current-password" placeholder="请输入管理员密码" maxlength="128">
+        </div>
+        <div class="field" id="setupFields" hidden>
+          <label for="setupPassword">设置管理员密码</label>
+          <input id="setupPassword" name="new-password" type="password" autocomplete="new-password" placeholder="至少 8 位，建议字母 + 数字" maxlength="128">
+        </div>
+        <div class="field" id="setupConfirmField" hidden>
+          <label for="setupConfirm">确认管理员密码</label>
+          <input id="setupConfirm" name="confirm-password" type="password" autocomplete="new-password" placeholder="再输入一次密码" maxlength="128">
+        </div>
+        <p class="form-error" id="formError" role="alert" aria-live="polite"></p>
+        <button class="btn-primary" id="modalSubmit" type="submit">进入管理</button>
+      </form>
+      <p class="modal-note">观众无需登录 · 页面自动同步进度</p>
+    </div>
+  </div>
+
+  <aside class="admin-dock" id="adminDock" aria-label="管理员控制台" hidden>
+    <div class="dock-head">
+      <div class="dock-title">
+        <span class="dock-kicker">ADMIN CONTROL</span>
+        <strong>现场进度控制</strong>
+      </div>
+      <span class="dock-sync" id="dockSync" role="status" aria-live="polite">已同步</span>
+      <button class="dock-logout" id="dockLogout" type="button">退出管理</button>
+    </div>
+    <div class="dock-body">
+      <div class="dock-field">
+        <label>现场状态</label>
+        <div class="segmented" id="statusSeg" role="group" aria-label="现场状态">
+          <button type="button" data-status="upcoming">即将开始</button>
+          <button type="button" data-status="ongoing">答辩中</button>
+          <button type="button" data-status="break">中场休息</button>
+          <button type="button" data-status="finished">已结束</button>
+        </div>
+      </div>
+      <div class="dock-field">
+        <label for="groupSelect">当前组别 <span>管理员手动切换 · 键盘 ← →</span></label>
+        <div class="group-switcher">
+          <button type="button" id="prevBtn" aria-label="切换到上一组" title="切换到上一组"><span aria-hidden="true">←</span><span>上一组</span></button>
+          <select id="groupSelect" aria-label="选择当前组别"></select>
+          <button type="button" id="nextBtn" aria-label="切换到下一组" title="切换到下一组"><span aria-hidden="true">→</span><span>下一组</span></button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" data-type="success"></div>
+</body>
+</html>
