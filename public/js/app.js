@@ -8,63 +8,65 @@
   const TOTAL = teams.length;
   const STATUS_KEYS = ["upcoming", "ongoing", "break", "finished"];
   const MY_TEAM_KEY = "lightcube_my_team_v1";
+  const THEME_KEY = "lightcube_theme_v1";
+  const SOUND_KEY = "lightcube_sound_v1";
+  const ASSET_VERSION = "12";
   const HELLO_THROTTLE_MS = 10_000;
   const HELLO_RECENT_STATE_MS = 1500;
   const VISIBILITY_SYNC_STALE_MS = 15_000;
+  const FINISH_CONFIRM_MS = 3500;
+  const OFFLINE_TIMEOUT_MS = 12_000;
 
   const STATUS = {
-    upcoming: {
-      badge: "即将开始",
-      eyebrowPrefix: "首组候场"
-    },
-    ongoing: {
-      badge: "答辩中",
-      eyebrowPrefix: "正在答辩"
-    },
-    break: {
-      badge: "中场休息",
-      eyebrowPrefix: "中场休息"
-    },
-    finished: {
-      badge: "已结束",
-      eyebrowPrefix: "答辩圆满结束"
-    }
+    upcoming: { badge: "即将开始", eyebrowPrefix: "首组候场" },
+    ongoing:  { badge: "答辩中",   eyebrowPrefix: "正在答辩" },
+    break:    { badge: "中场休息", eyebrowPrefix: "中场休息" },
+    finished: { badge: "已结束",   eyebrowPrefix: "答辩圆满结束" }
   };
 
   const $ = (id) => document.getElementById(id);
 
+  const heroCopy = $("heroCopy");
   const stateEyebrow = $("stateEyebrow");
+  const elapsedTimerEl = $("elapsedTimer");
   const statusBadge = $("statusBadge");
   const statusText = $("statusText");
-  const currentStage = $("currentStage");
   const currentBlock = $("currentBlock");
   const currentNumber = $("currentNumber");
   const teamName = $("teamName");
   const teamMeta = $("teamMeta");
+  const progressRail = $("progressRail");
 
   const reservePanel = $("reservePanel");
   const reserveLabel = $("reserveLabel");
   const reserveCount = $("reserveCount");
   const reserveList = $("reserveList");
 
+  const myTeamWrap = $("myTeamWrap");
   const myTeamBar = $("myTeamBar");
   const myTeamTitle = $("myTeamTitle");
   const myTeamEta = $("myTeamEta");
+  const myTeamSound = $("myTeamSound");
   const myTeamClear = $("myTeamClear");
 
   const teamGrid = $("teamGrid");
   const teamPanelTip = $("teamPanelTip");
+  const locateCurrentBtn = $("locateCurrentBtn");
   const teamsToggle = $("teamsToggle");
   const teamsToggleLabel = $("teamsToggleLabel");
+  const teamsToggleSub = $("teamsToggleSub");
   const teamsToggleAction = $("teamsToggleAction");
   const teamListPanel = $("teamListPanel");
 
   const livePill = $("livePill");
   const syncLabel = $("syncLabel");
+  const themeBtn = $("themeBtn");
+  const stageBtn = $("stageBtn");
   const adminBtn = $("adminBtn");
   const adminBtnLabel = $("adminBtnLabel");
 
   const loginModal = $("loginModal");
+  const modalCard = $("modalCard");
   const modalClose = $("modalClose");
   const modalTitle = $("modalTitle");
   const modalSub = $("modalSub");
@@ -97,12 +99,24 @@
   let modalMode = "login";
   let modalHideTimer = 0;
   let dockHideTimer = 0;
+  let myTeamHideTimer = 0;
   let lastFocused = null;
   let eventSource = null;
+  let sseRetryTimer = 0;
+  let sseFailCount = 0;
   let everConnected = false;
   let submitBusy = false;
   let loggingOut = false;
   let toastTimer = 0;
+  let hasCompletedInitialSync = false;
+
+  // Clock offset for elapsed timer (serverTime - Date.now())
+  let clockOffsetMs = 0;
+  let elapsedInterval = 0;
+
+  // Two-step finish confirmation
+  let finishConfirmTimer = 0;
+  let finishConfirmSource = null; // "next" | "seg"
 
   // Non-blocking latest-wins optimistic sync queue
   let editSeq = 0;
@@ -111,11 +125,15 @@
   let failedTarget = null;
   let lastSignedTimestamp = 0;
 
-  // Contestant "我的队伍" pin
+  // Contestant preferences
   let myTeamOrder = readMyTeam();
+  let soundEnabled = readSoundPref();
+  let audioCtx = null;
 
-  // Active WAAPI animations for clean interruption
-  let activeAnimations = [];
+  // Active WAAPI animations (Set with auto-cleanup) + monotonic token
+  const activeAnimations = new Set();
+  let transitionToken = 0;
+  let digitSlots = [];
 
   // Static mode (GitHub Pages): no backend, state is signed and synced over MQTT.
   let staticMode = false;
@@ -133,6 +151,12 @@
   let pendingHelloReplyTimer = 0;
   let helloWindowStart = 0;
   let mqttLibraryPromise = null;
+  let mqttReconnectCount = 0;
+  let offlineGuardTimer = 0;
+
+  // Stage / Theme state
+  let stageMode = false;
+  let preStageTheme = null;
 
   // Resolves once the boot probe has decided between API mode and static MQTT mode.
   let markModeReady;
@@ -141,6 +165,19 @@
   });
 
   const pad = (value) => String(value).padStart(2, "0");
+
+  function trackAnimation(anim) {
+    if (!anim) return anim;
+    activeAnimations.add(anim);
+    const cleanup = () => activeAnimations.delete(anim);
+    anim.addEventListener("finish", cleanup, { once: true });
+    anim.addEventListener("cancel", cleanup, { once: true });
+    return anim;
+  }
+
+  function formatTimeOfDay(date = new Date()) {
+    return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  }
 
   // ---------- Storage helpers ----------
   function readMyTeam() {
@@ -159,6 +196,22 @@
       else window.localStorage.setItem(MY_TEAM_KEY, String(order));
     } catch {
       // Storage may be unavailable.
+    }
+  }
+
+  function readSoundPref() {
+    try {
+      return window.localStorage.getItem(SOUND_KEY) === "1";
+    } catch {
+      return false;
+    }
+  }
+
+  function saveSoundPref(enabled) {
+    try {
+      window.localStorage.setItem(SOUND_KEY, enabled ? "1" : "0");
+    } catch {
+      // Ignore.
     }
   }
 
@@ -208,7 +261,156 @@
     }
   }
 
-  // ---------- Build static pieces ----------
+  // ---------- Theme & Stage Mode ----------
+  function getTheme() {
+    return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+  }
+
+  function applyTheme(nextTheme, persist = true) {
+    const theme = nextTheme === "dark" ? "dark" : "light";
+    document.documentElement.dataset.theme = theme;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", theme === "dark" ? "#0b0f17" : "#f4f6f9");
+    if (themeBtn) {
+      themeBtn.setAttribute("aria-pressed", theme === "dark" ? "true" : "false");
+      themeBtn.title = theme === "dark" ? "切换到浅色主题 (T)" : "切换到深色会场主题 (T)";
+    }
+    if (persist) {
+      try {
+        window.localStorage.setItem(THEME_KEY, theme);
+      } catch {
+        // Ignore.
+      }
+    }
+  }
+
+  function toggleTheme() {
+    const next = getTheme() === "dark" ? "light" : "dark";
+    applyTheme(next, true);
+    showToast(next === "dark" ? "已切换至深色会场主题" : "已切换至浅色主题");
+  }
+
+  function setStageMode(enabled, tryFullscreen = true) {
+    if (stageMode === enabled) return;
+    stageMode = enabled;
+    document.body.classList.toggle("stage-mode", enabled);
+    if (stageBtn) {
+      stageBtn.setAttribute("aria-pressed", enabled ? "true" : "false");
+      stageBtn.setAttribute("aria-label", enabled ? "退出大屏投屏模式" : "进入大屏投屏模式");
+      stageBtn.title = enabled ? "退出大屏模式 (F / Esc)" : "大屏投屏模式 (F)";
+    }
+
+    if (enabled) {
+      preStageTheme = getTheme();
+      if (preStageTheme !== "dark") {
+        applyTheme("dark", false);
+      }
+      if (tryFullscreen && document.documentElement.requestFullscreen && !document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+      showToast("已进入大屏投屏模式 · 按 Esc 或 F 退出");
+    } else {
+      if (preStageTheme && preStageTheme !== getTheme()) {
+        applyTheme(preStageTheme, false);
+      }
+      preStageTheme = null;
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+  }
+
+  document.addEventListener("fullscreenchange", () => {
+    if (!document.fullscreenElement && stageMode) {
+      setStageMode(false, false);
+    }
+  });
+
+  // ---------- Web Audio API Gentle Chime ----------
+  function ensureAudioContext() {
+    const Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) return null;
+    if (!audioCtx) audioCtx = new Ctor();
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+
+  function playChime(level) {
+    if (!soundEnabled) return;
+    const ctx = ensureAudioContext();
+    if (!ctx || ctx.state !== "running") return;
+
+    const patterns = {
+      prep: [{ f: 523.25, d: 0.16, t: 0 }],
+      next: [
+        { f: 523.25, d: 0.13, t: 0 },
+        { f: 659.25, d: 0.18, t: 0.15 }
+      ],
+      now: [
+        { f: 523.25, d: 0.12, t: 0 },
+        { f: 659.25, d: 0.12, t: 0.14 },
+        { f: 783.99, d: 0.24, t: 0.28 }
+      ]
+    };
+    const notes = patterns[level] || patterns.prep;
+    const now = ctx.currentTime;
+
+    notes.forEach(({ f, d, t }) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(f, now + t);
+      gain.gain.setValueAtTime(0.0001, now + t);
+      gain.gain.exponentialRampToValueAtTime(0.075, now + t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + t + d);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + t);
+      osc.stop(now + t + d + 0.02);
+    });
+  }
+
+  function updateSoundButtonUI() {
+    if (!myTeamSound) return;
+    myTeamSound.setAttribute("aria-pressed", soundEnabled ? "true" : "false");
+    myTeamSound.setAttribute("aria-label", soundEnabled ? "关闭候场提示音" : "开启候场提示音");
+    myTeamSound.title = soundEnabled ? "提示音已开启（点击静音）" : "开启候场提示音";
+  }
+
+  // ---------- Build Static DOM Pieces ----------
+  function initDigitSlots() {
+    currentNumber.replaceChildren();
+    digitSlots = [0, 1].map((pos) => {
+      const slot = document.createElement("span");
+      slot.className = "digit-slot";
+      slot.dataset.pos = String(pos);
+      const curr = document.createElement("span");
+      curr.className = "digit-curr";
+      curr.textContent = "0";
+      slot.appendChild(curr);
+      currentNumber.appendChild(slot);
+      return { slot, curr };
+    });
+  }
+
+  const railSegs = [];
+  function initProgressRail() {
+    if (!progressRail) return;
+    progressRail.style.gridTemplateColumns = `repeat(${TOTAL}, minmax(0, 1fr))`;
+    progressRail.replaceChildren();
+    for (let i = 0; i < TOTAL; i += 1) {
+      const seg = document.createElement("span");
+      seg.className = "rail-seg";
+      progressRail.appendChild(seg);
+      railSegs.push(seg);
+    }
+  }
+
+  initDigitSlots();
+  initProgressRail();
+
   const cardEls = teams.map((team, index) => {
     const orderNumber = index + 1;
     const card = document.createElement("article");
@@ -249,7 +451,7 @@
     sep.textContent = "·";
 
     const code = document.createElement("span");
-    code.textContent = `队伍编号 ${team.code}`;
+    code.textContent = `编号 ${team.code}`;
 
     meta.append(leaderWrap, sep, code);
     info.append(nameRow, meta);
@@ -273,6 +475,7 @@
     jumpBtn.addEventListener("click", (clickEvent) => {
       clickEvent.stopPropagation();
       if (!authenticated) return;
+      clearFinishConfirm();
       patchState({ current: orderNumber, status: "ongoing" });
     });
 
@@ -310,9 +513,62 @@
     teamsToggle.setAttribute("aria-expanded", open ? "true" : "false");
     teamsToggle.classList.toggle("is-open", open);
     teamListPanel.dataset.open = open ? "true" : "false";
+    teamListPanel.setAttribute("aria-hidden", open ? "false" : "true");
     teamListPanel.inert = !open;
     teamsToggleAction.textContent = open ? "收起" : "查看全部顺序";
+
+    if (open && !prefersReducedMotion()) {
+      const limit = Math.min(cardEls.length, 10);
+      for (let i = 0; i < limit; i += 1) {
+        const el = cardEls[i].card;
+        if (typeof el.animate === "function") {
+          trackAnimation(
+            el.animate(
+              [
+                { opacity: 0, transform: "translate3d(0, 10px, 0)" },
+                { opacity: 1, transform: "translate3d(0, 0, 0)" }
+              ],
+              {
+                duration: 210,
+                delay: i * 20,
+                easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+                fill: "backwards"
+              }
+            )
+          );
+        }
+      }
+    }
   });
+
+  if (locateCurrentBtn) {
+    locateCurrentBtn.addEventListener("click", () => {
+      const idx = Math.min(TOTAL - 1, Math.max(0, state.current - 1));
+      const target = cardEls[idx] && cardEls[idx].card;
+      if (!target) return;
+      target.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "center" });
+      target.classList.remove("is-located");
+      window.requestAnimationFrame(() => {
+        target.classList.add("is-located");
+        target.addEventListener("animationend", () => target.classList.remove("is-located"), { once: true });
+      });
+    });
+  }
+
+  if (myTeamSound) {
+    myTeamSound.addEventListener("click", () => {
+      soundEnabled = !soundEnabled;
+      saveSoundPref(soundEnabled);
+      updateSoundButtonUI();
+      if (soundEnabled) {
+        const ctx = ensureAudioContext();
+        if (ctx) playChime("prep");
+        showToast("已开启候场提示音（仅本机生效）");
+      } else {
+        showToast("已静音候场提示音");
+      }
+    });
+  }
 
   myTeamClear.addEventListener("click", () => {
     setMyTeam(null);
@@ -370,14 +626,34 @@
     return data || {};
   }
 
+  function clearOfflineGuard() {
+    if (offlineGuardTimer) {
+      window.clearTimeout(offlineGuardTimer);
+      offlineGuardTimer = 0;
+    }
+  }
+
+  function armOfflineGuard() {
+    clearOfflineGuard();
+    offlineGuardTimer = window.setTimeout(() => {
+      offlineGuardTimer = 0;
+      if (livePill.dataset.conn === "connecting") {
+        setConnection("offline");
+      }
+    }, OFFLINE_TIMEOUT_MS);
+  }
+
   function setConnection(mode) {
     livePill.dataset.conn = mode;
     if (mode === "live") {
+      clearOfflineGuard();
       syncLabel.textContent = "实时同步";
     } else if (mode === "offline") {
+      clearOfflineGuard();
       syncLabel.textContent = "等待连接";
     } else {
       syncLabel.textContent = everConnected ? "重连中…" : "连接中…";
+      armOfflineGuard();
     }
   }
 
@@ -400,6 +676,48 @@
     );
   }
 
+  // ---------- Elapsed Stage Timer ----------
+  function formatElapsed(ms) {
+    const totalSec = Math.max(0, Math.floor(ms / 1000));
+    const hrs = Math.floor(totalSec / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    const secs = totalSec % 60;
+    if (hrs > 0) return `${hrs}:${pad(mins)}:${pad(secs)}`;
+    return `${pad(mins)}:${pad(secs)}`;
+  }
+
+  function renderElapsedTimer() {
+    if (!elapsedTimerEl) return;
+    if (state.status !== "ongoing" || !state.updatedAt) {
+      elapsedTimerEl.hidden = true;
+      return;
+    }
+    const startTs = Date.parse(state.updatedAt);
+    if (!Number.isFinite(startTs)) {
+      elapsedTimerEl.hidden = true;
+      return;
+    }
+    const elapsedMs = Date.now() + clockOffsetMs - startTs;
+    if (elapsedMs < -5000 || elapsedMs > 3 * 3600 * 1000) {
+      elapsedTimerEl.hidden = true;
+      return;
+    }
+    elapsedTimerEl.textContent = formatElapsed(Math.max(0, elapsedMs));
+    elapsedTimerEl.hidden = false;
+  }
+
+  function syncElapsedInterval() {
+    if (elapsedInterval) {
+      window.clearInterval(elapsedInterval);
+      elapsedInterval = 0;
+    }
+    renderElapsedTimer();
+    if (state.status === "ongoing" && !document.hidden) {
+      elapsedInterval = window.setInterval(renderElapsedTimer, 1000);
+    }
+  }
+
+  // ---------- My Team ----------
   function updateTeamPanelTip() {
     if (!teamPanelTip) return;
     teamPanelTip.textContent = authenticated
@@ -428,6 +746,7 @@
     cardEls.forEach((entry, i) => {
       const isMine = myTeamOrder === i + 1;
       entry.card.classList.toggle("is-mine", isMine);
+      entry.card.tabIndex = authenticated ? -1 : 0;
       if (authenticated) {
         entry.card.removeAttribute("aria-pressed");
       } else {
@@ -443,59 +762,85 @@
     }
     if (diff === 0) {
       if (targetState.status === "ongoing") return { text: "正在答辩中", tone: "now" };
-      if (targetState.status === "break") return { text: "休息后继续", tone: "soon" };
-      return { text: "即将首组上场", tone: "soon" };
+      if (targetState.status === "break") return { text: "休息后继续", tone: "next-up" };
+      return { text: "即将首组上场", tone: "next-up" };
     }
-    if (diff === 1) return { text: "即将上场 · 下一组就是你", tone: "soon" };
-    if (diff === 2) return { text: "距你还有 2 组 · 预备候场", tone: "soon" };
+    if (diff === 1) return { text: "下一组就是你", tone: "next-up" };
+    if (diff === 2) return { text: "距你 2 组 · 预备", tone: "prep" };
     return { text: `距你还有 ${diff} 组`, tone: "wait" };
   }
 
   function renderMyTeamBar() {
+    window.clearTimeout(myTeamHideTimer);
     if (!myTeamOrder || myTeamOrder < 1 || myTeamOrder > TOTAL) {
-      myTeamBar.hidden = true;
-      myTeamBar.classList.remove("is-soon", "is-now", "is-done");
+      if (myTeamWrap) myTeamWrap.dataset.visible = "false";
+      myTeamHideTimer = window.setTimeout(() => {
+        if (!myTeamOrder) {
+          myTeamBar.hidden = true;
+          myTeamBar.classList.remove("is-prep", "is-next-up", "is-now", "is-done");
+        }
+      }, 240);
       return;
     }
     const mine = teams[myTeamOrder - 1];
     const info = computeMyTeamStatus(myTeamOrder, state);
     myTeamBar.hidden = false;
-    myTeamBar.classList.toggle("is-soon", info.tone === "soon");
+    myTeamBar.classList.toggle("is-prep", info.tone === "prep");
+    myTeamBar.classList.toggle("is-next-up", info.tone === "next-up");
     myTeamBar.classList.toggle("is-now", info.tone === "now");
     myTeamBar.classList.toggle("is-done", info.tone === "done");
     myTeamTitle.textContent = `第 ${pad(myTeamOrder)} 组 · ${mine.name}`;
     myTeamEta.textContent = info.text;
+    if (myTeamWrap) {
+      window.requestAnimationFrame(() => {
+        myTeamWrap.dataset.visible = "true";
+      });
+    }
   }
 
   function maybeNotifyMyTeam(prev, next) {
-    if (authenticated || !myTeamOrder || myTeamOrder < 1 || myTeamOrder > TOTAL) return;
+    if (!hasCompletedInitialSync || authenticated || !myTeamOrder || myTeamOrder < 1 || myTeamOrder > TOTAL) {
+      return;
+    }
     const prevDiff = myTeamOrder - prev.current;
     const nextDiff = myTeamOrder - next.current;
+
     const enteredNow =
       nextDiff === 0 &&
       next.status === "ongoing" &&
       (prevDiff !== 0 || prev.status !== "ongoing");
-    const enteredSoon =
+    const enteredNext =
       next.status !== "finished" &&
-      (nextDiff === 1 || nextDiff === 2) &&
+      nextDiff === 1 &&
+      (prevDiff > 1 || prev.status === "finished");
+    const enteredPrep =
+      next.status !== "finished" &&
+      nextDiff === 2 &&
       (prevDiff > 2 || prev.status === "finished");
 
-    if (!enteredNow && !enteredSoon) return;
+    if (!enteredNow && !enteredNext && !enteredPrep) return;
+
     try {
       if (typeof navigator.vibrate === "function") {
-        navigator.vibrate([120, 60, 120]);
+        navigator.vibrate(enteredNow ? [140, 60, 140] : [90, 50, 90]);
       }
     } catch {
       // Vibration may be blocked.
     }
+
     if (enteredNow) {
+      playChime("now");
       showToast(`轮到第 ${pad(myTeamOrder)} 组上场答辩！`);
+    } else if (enteredNext) {
+      playChime("next");
+      showToast(`下一组就是第 ${pad(myTeamOrder)} 组，请立即候场`);
     } else {
-      showToast(`第 ${pad(myTeamOrder)} 组即将上场，请做好候场准备`);
+      playChime("prep");
+      showToast(`距第 ${pad(myTeamOrder)} 组还有 2 组，请做好准备`);
     }
   }
 
-  // ---------- Directional Cross-Glide Animation ----------
+  // ---------- Optical Motion Engine ----------
   function clearActiveAnimations() {
     for (const anim of activeAnimations) {
       try {
@@ -504,15 +849,112 @@
         // Already finished/cancelled.
       }
     }
-    activeAnimations = [];
-    if (currentStage) {
-      currentStage.querySelectorAll(".current-ghost").forEach((node) => node.remove());
+    activeAnimations.clear();
+    digitSlots.forEach(({ slot }) => {
+      slot.querySelectorAll(".digit-ghost").forEach((node) => node.remove());
+    });
+  }
+
+  function triggerBoardSweep(kind) {
+    if (!heroCopy || prefersReducedMotion()) return;
+    const cls = kind === "finish" ? "is-finishing" : "is-sweeping";
+    heroCopy.classList.remove("is-sweeping", "is-finishing");
+    window.requestAnimationFrame(() => {
+      heroCopy.classList.add(cls);
+      heroCopy.addEventListener("animationend", () => heroCopy.classList.remove(cls), { once: true });
+    });
+  }
+
+  function updateDigits(nextText, prevText, dir, animate, token) {
+    const chars = nextText.split("");
+    const prevChars = (prevText || nextText).split("");
+
+    digitSlots.forEach(({ slot, curr }, pos) => {
+      slot.querySelectorAll(".digit-ghost").forEach((node) => node.remove());
+      const nextChar = chars[pos] || "0";
+      const prevChar = prevChars[pos] || nextChar;
+
+      if (!animate || nextChar === prevChar || typeof curr.animate !== "function") {
+        curr.textContent = nextChar;
+        return;
+      }
+
+      const ghost = document.createElement("span");
+      ghost.className = "digit-ghost";
+      ghost.setAttribute("aria-hidden", "true");
+      ghost.textContent = prevChar;
+      slot.appendChild(ghost);
+
+      curr.textContent = nextChar;
+
+      const delay = pos * 36;
+      const outY = dir >= 0 ? "-100%" : "100%";
+      const inY = dir >= 0 ? "100%" : "-100%";
+
+      const outAnim = trackAnimation(
+        ghost.animate(
+          [
+            { transform: "translate3d(0, 0, 0)", opacity: 1 },
+            { transform: `translate3d(0, ${outY}, 0)`, opacity: 0 }
+          ],
+          { duration: 210, delay, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" }
+        )
+      );
+      const removeGhost = () => ghost.remove();
+      outAnim.addEventListener("finish", removeGhost, { once: true });
+      outAnim.addEventListener("cancel", removeGhost, { once: true });
+
+      const inAnim = trackAnimation(
+        curr.animate(
+          [
+            { transform: `translate3d(0, ${inY}, 0)`, opacity: 0 },
+            { transform: "translate3d(0, 0, 0)", opacity: 1 }
+          ],
+          { duration: 300, delay, easing: "cubic-bezier(0.16, 1, 0.3, 1)", fill: "backwards" }
+        )
+      );
+      inAnim.addEventListener(
+        "finish",
+        () => {
+          if (token !== transitionToken) return;
+          curr.textContent = nextChar;
+        },
+        { once: true }
+      );
+    });
+  }
+
+  function renderTeamNameFormatted(rawName) {
+    teamName.replaceChildren();
+    const match = rawName.match(/^(.*?)([（(][^）)]+[）)])$/);
+    if (match && match[1]) {
+      teamName.append(document.createTextNode(match[1]));
+      const sub = document.createElement("span");
+      sub.className = "team-name-sub";
+      sub.textContent = match[2];
+      teamName.appendChild(sub);
+    } else {
+      teamName.textContent = rawName;
     }
   }
 
-  function stripIds(root) {
-    root.removeAttribute("id");
-    root.querySelectorAll("[id]").forEach((node) => node.removeAttribute("id"));
+  function renderTeamMeta(team) {
+    teamMeta.replaceChildren();
+    const items = [
+      { label: "队长", value: team.leader },
+      { label: "编号", value: team.code ?? "—" },
+      { label: "抽签", value: team.draw ?? "—" }
+    ];
+    items.forEach(({ label, value }) => {
+      const chip = document.createElement("span");
+      chip.className = "meta-chip";
+      const k = document.createElement("small");
+      k.textContent = label;
+      const v = document.createElement("b");
+      v.textContent = String(value);
+      chip.append(k, v);
+      teamMeta.appendChild(chip);
+    });
   }
 
   function applyState(next, options = {}) {
@@ -529,85 +971,100 @@
     const prev = state;
     const prevFinished = prev.status === "finished";
     const nextFinished = normalized.status === "finished";
+    const prevDisplayNum = prevFinished ? TOTAL : prev.current;
+    const nextDisplayNum = nextFinished ? TOTAL : normalized.current;
     const groupChanged = normalized.current !== prev.current || prevFinished !== nextFinished;
     const statusChanged = normalized.status !== prev.status;
 
     state = normalized;
 
-    const animate = options.animate !== false && !prefersReducedMotion() && typeof currentBlock.animate === "function";
+    const animate =
+      options.animate !== false &&
+      !prefersReducedMotion() &&
+      typeof currentBlock.animate === "function";
+    const token = ++transitionToken;
 
     if (animate && groupChanged) {
       let dir = 1;
       if (normalized.current < prev.current || (prevFinished && !nextFinished)) {
         dir = -1;
-      } else if (normalized.current > prev.current || (!prevFinished && nextFinished)) {
-        dir = 1;
       }
 
       clearActiveAnimations();
+      renderState({ skipDigits: true });
+      updateDigits(pad(nextDisplayNum), pad(prevDisplayNum), dir, true, token);
 
-      const ghost = currentBlock.cloneNode(true);
-      stripIds(ghost);
-      ghost.classList.add("current-ghost");
-      ghost.setAttribute("aria-hidden", "true");
-      currentStage.appendChild(ghost);
+      // Optical light-beam sweep on forward promotion or completion
+      if (nextFinished) {
+        triggerBoardSweep("finish");
+      } else if (dir === 1) {
+        triggerBoardSweep("promote");
+      }
 
-      renderState();
-
-      const ghostAnim = ghost.animate(
-        [
-          { opacity: 1, transform: "translateY(0) scale(1)" },
-          { opacity: 0, transform: `translateY(${dir * -14}px) scale(0.985)` }
-        ],
-        { duration: 165, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" }
+      // Staggered team name & meta chips (GPU-only translate3d + opacity + subtle scale)
+      trackAnimation(
+        teamName.animate(
+          [
+            { opacity: 0, transform: `translate3d(0, ${dir * 12}px, 0) scale(0.985)` },
+            { opacity: 1, transform: "translate3d(0, 0, 0) scale(1)" }
+          ],
+          { duration: 280, delay: 35, easing: "cubic-bezier(0.16, 1, 0.3, 1)", fill: "backwards" }
+        )
       );
-      const cleanupGhost = () => ghost.remove();
-      ghostAnim.onfinish = cleanupGhost;
-      ghostAnim.oncancel = cleanupGhost;
-      activeAnimations.push(ghostAnim);
 
-      const enterAnim = currentBlock.animate(
-        [
-          { opacity: 0, transform: `translateY(${dir * 16}px)` },
-          { opacity: 1, transform: "translateY(0)" }
-        ],
-        { duration: 270, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "both" }
-      );
-      activeAnimations.push(enterAnim);
+      Array.from(teamMeta.children).forEach((chip, idx) => {
+        trackAnimation(
+          chip.animate(
+            [
+              { opacity: 0, transform: `translate3d(0, ${dir * 8}px, 0)` },
+              { opacity: 1, transform: "translate3d(0, 0, 0)" }
+            ],
+            {
+              duration: 220,
+              delay: 70 + idx * 28,
+              easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+              fill: "backwards"
+            }
+          )
+        );
+      });
 
       const reserveItems = Array.from(reserveList.querySelectorAll(".reserve-row, .reserve-empty"));
       reserveItems.forEach((item, idx) => {
-        const anim = item.animate(
-          [
-            { opacity: 0, transform: `translateY(${dir * 12}px)` },
-            { opacity: 1, transform: "translateY(0)" }
-          ],
-          {
-            duration: 240,
-            delay: idx * 35,
-            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-            fill: "backwards"
-          }
+        const yOffset = dir === 1 ? (idx === 0 ? 24 : 14) : -14;
+        trackAnimation(
+          item.animate(
+            [
+              { opacity: 0, transform: `translate3d(0, ${yOffset}px, 0)` },
+              { opacity: 1, transform: "translate3d(0, 0, 0)" }
+            ],
+            {
+              duration: 260,
+              delay: idx * 55,
+              easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+              fill: "backwards"
+            }
+          )
         );
-        activeAnimations.push(anim);
       });
     } else if (animate && !groupChanged && statusChanged) {
       clearActiveAnimations();
       renderState();
+      if (nextFinished) triggerBoardSweep("finish");
       if (typeof statusBadge.animate === "function") {
-        const badgeAnim = statusBadge.animate(
-          [
-            { transform: "scale(0.94)" },
-            { transform: "scale(1)" }
-          ],
-          { duration: 180, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+        trackAnimation(
+          statusBadge.animate(
+            [{ transform: "scale(0.92)" }, { transform: "scale(1)" }],
+            { duration: 220, easing: "cubic-bezier(0.34, 1.32, 0.64, 1)" }
+          )
         );
-        activeAnimations.push(badgeAnim);
       }
     } else {
       clearActiveAnimations();
       renderState();
     }
+
+    syncElapsedInterval();
 
     if (options.animate !== false && (groupChanged || statusChanged)) {
       maybeNotifyMyTeam(prev, normalized);
@@ -616,22 +1073,7 @@
     if (authenticated) updateDockControls();
   }
 
-  function renderTeamMeta(team) {
-    teamMeta.replaceChildren();
-    const parts = [
-      `队长 ${team.leader}`,
-      `队伍编号 ${team.code ?? "—"}`,
-      `抽签 ${team.draw ?? "—"}`
-    ];
-    parts.forEach((text) => {
-      const chip = document.createElement("span");
-      chip.className = "meta-chip";
-      chip.textContent = text;
-      teamMeta.appendChild(chip);
-    });
-  }
-
-  function renderState() {
+  function renderState(opts = {}) {
     const status = state.status;
     const meta = STATUS[status];
     const idx = Math.min(TOTAL - 1, Math.max(0, state.current - 1));
@@ -644,17 +1086,41 @@
     stateEyebrow.textContent = `${meta.eyebrowPrefix} · ${pad(displayNumber)} / ${pad(TOTAL)}`;
     statusBadge.dataset.status = status;
     statusText.textContent = meta.badge;
-    currentNumber.textContent = pad(displayNumber);
-    teamName.textContent = team.name;
+
+    if (!opts.skipDigits) {
+      const text = pad(displayNumber);
+      digitSlots.forEach(({ curr }, pos) => {
+        curr.textContent = text[pos] || "0";
+      });
+    }
+
+    renderTeamNameFormatted(team.name);
     renderTeamMeta(team);
     document.title = `第 ${pad(displayNumber)} 组 · ${team.name} | 第七届光立方大赛`;
 
-    // 预备队伍：始终是当前组之后的两个组，两支都标为“即将开始”。
+    const doneCount = isFinished ? TOTAL : idx;
+    if (teamsToggleSub) {
+      teamsToggleSub.textContent = isFinished ? "全部已完成" : `已完成 ${doneCount} / ${TOTAL}`;
+    }
+
+    // Reserve teams: next 2 groups
     const reserveIndexes = [];
     if (!isFinished) {
       if (idx + 1 < TOTAL) reserveIndexes.push(idx + 1);
       if (idx + 2 < TOTAL) reserveIndexes.push(idx + 2);
     }
+
+    // Update 16-segment optical progress rail
+    railSegs.forEach((seg, i) => {
+      seg.classList.remove("is-done", "is-current", "is-next");
+      if (isFinished || i < idx) {
+        seg.classList.add("is-done");
+      } else if (i === idx) {
+        seg.classList.add("is-current");
+      } else if (reserveIndexes.includes(i)) {
+        seg.classList.add("is-next");
+      }
+    });
 
     reservePanel.classList.toggle("is-finished", isFinished);
     reservePanel.classList.toggle("is-empty", reserveIndexes.length === 0);
@@ -679,8 +1145,9 @@
       reserveCount.textContent = `${reserveIndexes.length} 支预备队伍`;
       reserveIndexes.forEach((i, slotIdx) => {
         const nextTeam = teams[i];
+        const isFirst = slotIdx === 0;
         const row = document.createElement("div");
-        row.className = "reserve-row";
+        row.className = isFirst ? "reserve-row is-next-up" : "reserve-row is-standby";
 
         const number = document.createElement("span");
         number.className = "reserve-number";
@@ -691,12 +1158,12 @@
         const name = document.createElement("strong");
         name.textContent = nextTeam.name;
         const details = document.createElement("span");
-        details.textContent = `队长 ${nextTeam.leader} · 队伍编号 ${nextTeam.code ?? "—"}`;
+        details.textContent = `队长 ${nextTeam.leader} · 编号 ${nextTeam.code ?? "—"}`;
         info.append(name, details);
 
         const tag = document.createElement("span");
-        tag.className = slotIdx === 0 ? "reserve-tag is-next-up" : "reserve-tag";
-        tag.textContent = slotIdx === 0 ? "下一组" : "预备";
+        tag.className = isFirst ? "reserve-tag is-next-up" : "reserve-tag";
+        tag.textContent = isFirst ? "立即候场" : "准备中";
 
         row.append(number, info, tag);
         reserveList.appendChild(row);
@@ -705,7 +1172,7 @@
 
     teams.forEach((_, i) => {
       const entry = cardEls[i];
-      entry.card.classList.remove("is-done", "is-current", "is-next", "is-upcoming");
+      entry.card.classList.remove("is-done", "is-current", "is-next-1", "is-next-2", "is-upcoming");
 
       let cardState = "upcoming";
       let label = "待答辩";
@@ -717,9 +1184,12 @@
         if (status === "break") label = "休息后继续";
         else if (status === "upcoming") label = "即将开始";
         else label = "答辩中";
-      } else if (reserveIndexes.includes(i)) {
-        cardState = "next";
-        label = "即将开始";
+      } else if (reserveIndexes[0] === i) {
+        cardState = "next-1";
+        label = "下一组";
+      } else if (reserveIndexes[1] === i) {
+        cardState = "next-2";
+        label = "准备中";
       }
 
       entry.card.classList.add(`is-${cardState}`);
@@ -731,6 +1201,41 @@
 
     updateTeamCardsMineState();
     renderMyTeamBar();
+  }
+
+  // ---------- Two-step Finish Confirmation ----------
+  function clearFinishConfirm() {
+    window.clearTimeout(finishConfirmTimer);
+    finishConfirmTimer = 0;
+    finishConfirmSource = null;
+    nextBtn.classList.remove("is-confirming");
+    statusButtons.forEach((btn) => {
+      btn.classList.remove("is-confirming");
+      if (btn.dataset.status === "finished") btn.textContent = "已结束";
+    });
+    if (authenticated) updateDockControls();
+  }
+
+  function requestFinishConfirm(source) {
+    if (finishConfirmSource === source) {
+      clearFinishConfirm();
+      patchState({ status: "finished" });
+      return;
+    }
+    clearFinishConfirm();
+    finishConfirmSource = source;
+    if (source === "next") {
+      nextBtn.classList.add("is-confirming");
+      if (nextBtnLabel) nextBtnLabel.textContent = "确认结束？";
+    } else if (source === "seg") {
+      const finBtn = statusButtons.find((b) => b.dataset.status === "finished");
+      if (finBtn) {
+        finBtn.classList.add("is-confirming");
+        finBtn.textContent = "确认结束？";
+      }
+    }
+    showToast("再次点击确认结束本场决赛");
+    finishConfirmTimer = window.setTimeout(clearFinishConfirm, FINISH_CONFIRM_MS);
   }
 
   // ---------- Admin controls ----------
@@ -756,7 +1261,9 @@
     const nextFinishes = state.current >= TOTAL && !isFinished;
     nextBtn.disabled = isFinished;
     nextBtn.dataset.finish = nextFinishes ? "true" : "false";
-    if (nextBtnLabel) nextBtnLabel.textContent = isFinished ? "已结束" : nextFinishes ? "结束" : "下一组";
+    if (finishConfirmSource !== "next" && nextBtnLabel) {
+      nextBtnLabel.textContent = isFinished ? "已结束" : nextFinishes ? "结束" : "下一组";
+    }
     nextBtn.setAttribute("aria-label", isFinished ? "已结束" : nextFinishes ? "结束决赛" : "切换到下一组");
     nextBtn.title = isFinished ? "决赛已结束" : nextFinishes ? "完成最后一组并结束决赛" : "切换到下一组（自动设为答辩中）";
   }
@@ -775,14 +1282,20 @@
       if (adminDock.hidden) {
         adminDock.hidden = false;
         adminDock.classList.remove("is-open");
-        void adminDock.offsetWidth;
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => {
+            if (authenticated) adminDock.classList.add("is-open");
+          });
+        });
+      } else {
+        adminDock.classList.add("is-open");
       }
-      adminDock.classList.add("is-open");
     } else if (!adminDock.hidden) {
+      clearFinishConfirm();
       adminDock.classList.remove("is-open");
       dockHideTimer = window.setTimeout(() => {
         if (!authenticated) adminDock.hidden = true;
-      }, 260);
+      }, 270);
     }
   }
 
@@ -799,7 +1312,8 @@
     const target = { current, status };
     pendingSyncPatch = target;
 
-    const optimistic = { current, status, updatedAt: state.updatedAt };
+    const optimisticUpdatedAt = new Date(Date.now() + clockOffsetMs).toISOString();
+    const optimistic = { current, status, updatedAt: optimisticUpdatedAt };
     applyState(optimistic, { animate: true });
     updateDockControls();
     setDockSync("saving", "同步中…");
@@ -824,6 +1338,10 @@
           if (staticMode) {
             const committed = await publishStaticState(target);
             confirmedState = { ...committed };
+            if (seqAtSend === editSeq && !pendingSyncPatch) {
+              state = { ...committed };
+              renderElapsedTimer();
+            }
             updatedAny = true;
           } else {
             const data = await api("/api/state", {
@@ -835,6 +1353,7 @@
               if (seqAtSend === editSeq && !pendingSyncPatch) {
                 state = { ...data.state };
                 updateDockControls();
+                renderElapsedTimer();
               }
             }
             updatedAny = true;
@@ -842,7 +1361,6 @@
           failedTarget = null;
         } catch (error) {
           if (pendingSyncPatch) {
-            // A newer click arrived while this request failed; let the loop send the latest target.
             continue;
           }
           hadError = true;
@@ -870,7 +1388,7 @@
       }
 
       if (!hadError && updatedAny && authenticated) {
-        setDockSync("synced", "已同步");
+        setDockSync("synced", `已同步 · ${formatTimeOfDay()}`);
         showToast("进度已更新");
       } else if (!hadError && !updatedAny && authenticated) {
         setDockSync("synced", "已同步");
@@ -885,6 +1403,7 @@
 
   function goPrev() {
     if (!authenticated) return;
+    clearFinishConfirm();
     if (state.status === "finished") {
       patchState({ status: "ongoing" });
       return;
@@ -896,21 +1415,27 @@
   function goNext() {
     if (!authenticated || state.status === "finished") return;
     if (state.current >= TOTAL) {
-      patchState({ status: "finished" });
+      requestFinishConfirm("next");
       return;
     }
-    // Stepping to the next group starts it immediately; no extra "答辩中" click needed.
+    clearFinishConfirm();
     patchState({ current: state.current + 1, status: "ongoing" });
   }
 
   function setStatus(nextStatus) {
     if (!authenticated || !STATUS[nextStatus] || nextStatus === state.status) return;
+    if (nextStatus === "finished") {
+      requestFinishConfirm("seg");
+      return;
+    }
+    clearFinishConfirm();
     patchState({ status: nextStatus });
   }
 
   async function logout() {
     if (loggingOut) return;
     loggingOut = true;
+    clearFinishConfirm();
     if (!staticMode) {
       try {
         await api("/api/admin/logout", { method: "POST" });
@@ -930,6 +1455,14 @@
   }
 
   // ---------- Modal ----------
+  function shakeModal() {
+    if (!modalCard || prefersReducedMotion()) return;
+    modalCard.classList.remove("is-shaking");
+    window.requestAnimationFrame(() => {
+      modalCard.classList.add("is-shaking");
+    });
+  }
+
   function openModal(mode) {
     window.clearTimeout(modalHideTimer);
     modalMode = mode === "setup" || !configured ? "setup" : "login";
@@ -937,8 +1470,11 @@
 
     loginModal.hidden = false;
     loginModal.classList.remove("is-open");
-    void loginModal.offsetWidth;
-    loginModal.classList.add("is-open");
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        if (!loginModal.hidden) loginModal.classList.add("is-open");
+      });
+    });
 
     loginForm.reset();
     formError.textContent = "";
@@ -965,7 +1501,7 @@
     window.setTimeout(() => {
       if (loginModal.hidden) return;
       (modalMode === "setup" ? setupPassword : loginPassword).focus();
-    }, 80);
+    }, 90);
   }
 
   function closeModal() {
@@ -978,7 +1514,7 @@
       if (lastFocused && typeof lastFocused.focus === "function") {
         lastFocused.focus();
       }
-    }, 240);
+    }, 280);
   }
 
   loginForm.addEventListener("submit", async (submitEvent) => {
@@ -993,11 +1529,13 @@
       password = setupPassword.value;
       if (password.length < 8) {
         formError.textContent = "密码至少需要 8 位";
+        shakeModal();
         setupPassword.focus();
         return;
       }
       if (password !== setupConfirm.value) {
         formError.textContent = "两次输入的密码不一致";
+        shakeModal();
         setupConfirm.focus();
         return;
       }
@@ -1006,6 +1544,7 @@
       password = loginPassword.value;
       if (!password) {
         formError.textContent = "请输入管理员密码";
+        shakeModal();
         loginPassword.focus();
         return;
       }
@@ -1046,6 +1585,7 @@
         return;
       }
       formError.textContent = error.message || "操作失败，请重试";
+      shakeModal();
     } finally {
       submitBusy = false;
       modalSubmit.disabled = false;
@@ -1059,9 +1599,20 @@
   });
 
   // ---------- Event bindings ----------
+  if (themeBtn) {
+    themeBtn.addEventListener("click", toggleTheme);
+  }
+
+  if (stageBtn) {
+    stageBtn.addEventListener("click", () => {
+      setStageMode(!stageMode, true);
+    });
+  }
+
   livePill.addEventListener("click", () => {
     if (staticMode) {
       if (!staticClient || !staticClient.connected) {
+        mqttReconnectCount = 0;
         connectStaticMqtt();
         showToast("正在重新连接实时通道…");
       } else {
@@ -1069,7 +1620,11 @@
         showToast("已检查最新进度");
       }
     } else {
+      sseFailCount = 0;
       refreshState();
+      if (!eventSource || eventSource.readyState === EventSource.CLOSED) {
+        connectStream();
+      }
       showToast("已刷新最新进度");
     }
   });
@@ -1077,6 +1632,10 @@
   dockSync.addEventListener("click", () => {
     if (dockSync.classList.contains("is-error") && failedTarget && authenticated) {
       patchState(failedTarget);
+    } else if (staticMode && (!staticClient || !staticClient.connected)) {
+      mqttReconnectCount = 0;
+      connectStaticMqtt();
+      showToast("正在重新连接实时通道…");
     }
   });
 
@@ -1098,6 +1657,7 @@
   groupSelect.addEventListener("change", () => {
     const current = Number(groupSelect.value);
     if (!Number.isInteger(current)) return;
+    clearFinishConfirm();
     patchState({ current, status: "ongoing" });
   });
 
@@ -1129,8 +1689,9 @@
       return;
     }
 
-    if (!authenticated) return;
-    if (keyEvent.defaultPrevented || keyEvent.altKey || keyEvent.ctrlKey || keyEvent.metaKey || keyEvent.shiftKey) return;
+    if (keyEvent.defaultPrevented || keyEvent.altKey || keyEvent.ctrlKey || keyEvent.metaKey || keyEvent.shiftKey) {
+      return;
+    }
     const target = keyEvent.target;
     if (
       target &&
@@ -1141,6 +1702,28 @@
     ) {
       return;
     }
+
+    if (keyEvent.key === "Escape" && stageMode) {
+      keyEvent.preventDefault();
+      setStageMode(false, false);
+      return;
+    }
+
+    if (keyEvent.repeat) return;
+
+    const lower = keyEvent.key.toLowerCase();
+    if (lower === "t") {
+      keyEvent.preventDefault();
+      toggleTheme();
+      return;
+    }
+    if (lower === "f") {
+      keyEvent.preventDefault();
+      setStageMode(!stageMode, true);
+      return;
+    }
+
+    if (!authenticated) return;
 
     if (keyEvent.key === "ArrowLeft") {
       keyEvent.preventDefault();
@@ -1264,6 +1847,10 @@
       sig: message.sig
     };
     const msgTs = Date.parse(normalized.state.updatedAt);
+    // Guard against async verification race overwriting newer state
+    if (Number.isFinite(msgTs) && msgTs < lastSignedTimestamp) {
+      return false;
+    }
     if (Number.isFinite(msgTs) && msgTs > lastSignedTimestamp) {
       lastSignedTimestamp = msgTs;
     }
@@ -1391,9 +1978,9 @@
       if (!message || message.v !== 1 || !message.state || typeof message.sig !== "string") return;
       if (!validStateShape(message.state)) return;
 
-      // Fast path: exact signature match suppresses redundant hello replies with zero crypto cost.
       if (latestSignedMessage && message.sig === latestSignedMessage.sig) {
         lastStateSeenAt = Date.now();
+        hasCompletedInitialSync = true;
         return;
       }
 
@@ -1405,14 +1992,21 @@
         if (incomingTs === currentTs) {
           verifySignedMessage(message)
             .then((ok) => {
-              if (ok) lastStateSeenAt = Date.now();
+              if (ok) {
+                lastStateSeenAt = Date.now();
+                hasCompletedInitialSync = true;
+              }
             })
             .catch(() => {});
           return;
         }
       }
 
-      acceptStaticMessage(message, true).catch(() => {});
+      acceptStaticMessage(message, true)
+        .then(() => {
+          hasCompletedInitialSync = true;
+        })
+        .catch(() => {});
       return;
     }
 
@@ -1440,12 +2034,17 @@
     if (!mqttLibraryPromise) {
       mqttLibraryPromise = new Promise((resolve) => {
         const script = document.createElement("script");
-        script.src = "./js/vendor/mqtt.min.js?v=11";
+        script.src = `./js/vendor/mqtt.min.js?v=${ASSET_VERSION}`;
         let done = false;
         const finish = () => {
           if (done) return;
           done = true;
-          resolve(Boolean(window.mqtt && window.mqtt.connect));
+          const ok = Boolean(window.mqtt && window.mqtt.connect);
+          if (!ok) {
+            script.remove();
+            mqttLibraryPromise = null;
+          }
+          resolve(ok);
         };
         script.onload = finish;
         script.onerror = finish;
@@ -1497,6 +2096,7 @@
 
     client.on("connect", () => {
       if (staticClient !== client) return;
+      mqttReconnectCount = 0;
       client.subscribe([stateTopic, helloTopic], { qos: 0 }, (error) => {
         if (staticClient !== client) return;
         if (error) {
@@ -1506,6 +2106,9 @@
         everConnected = true;
         setConnection("live");
         staticRequestSync(true);
+        window.setTimeout(() => {
+          hasCompletedInitialSync = true;
+        }, 3000);
       });
     });
 
@@ -1515,7 +2118,9 @@
     });
 
     const markReconnecting = () => {
-      if (staticClient === client) setConnection("connecting");
+      if (staticClient !== client) return;
+      mqttReconnectCount += 1;
+      setConnection(mqttReconnectCount >= 3 ? "offline" : "connecting");
     };
     client.on("reconnect", markReconnecting);
     client.on("close", markReconnecting);
@@ -1525,12 +2130,14 @@
   function loadStaticConfigScript() {
     return new Promise((resolve) => {
       const script = document.createElement("script");
-      script.src = `./js/static-config.js?v=11&retry=${Date.now()}`;
+      script.src = `./js/static-config.js?v=${ASSET_VERSION}&retry=${Date.now()}`;
       let done = false;
       const finish = () => {
         if (done) return;
         done = true;
-        resolve(staticConfigValid());
+        const ok = staticConfigValid();
+        if (!ok) script.remove();
+        resolve(ok);
       };
       script.onload = finish;
       script.onerror = finish;
@@ -1576,6 +2183,8 @@
       setConnection("offline");
       return;
     }
+    window.clearTimeout(sseRetryTimer);
+    sseRetryTimer = 0;
     if (eventSource) eventSource.close();
     setConnection("connecting");
 
@@ -1584,6 +2193,7 @@
 
     source.addEventListener("open", () => {
       if (eventSource !== source) return;
+      sseFailCount = 0;
       everConnected = true;
       setConnection("live");
     });
@@ -1607,9 +2217,12 @@
 
     source.onerror = () => {
       if (eventSource !== source) return;
-      setConnection("connecting");
+      sseFailCount += 1;
+      setConnection(sseFailCount >= 3 ? "offline" : "connecting");
       if (source.readyState === EventSource.CLOSED) {
-        window.setTimeout(() => {
+        window.clearTimeout(sseRetryTimer);
+        sseRetryTimer = window.setTimeout(() => {
+          sseRetryTimer = 0;
           if (eventSource === source) connectStream();
         }, 4000);
       }
@@ -1620,6 +2233,10 @@
     if (staticMode) return;
     try {
       const data = await api("/api/state");
+      if (data.serverTime) {
+        const srvTs = Date.parse(data.serverTime);
+        if (Number.isFinite(srvTs)) clockOffsetMs = srvTs - Date.now();
+      }
       if (data.state && !syncInFlight && !pendingSyncPatch) {
         confirmedState = { ...data.state };
         applyState(data.state, { animate: true });
@@ -1632,9 +2249,14 @@
 
   async function loadInitial() {
     try {
+      const params = new URLSearchParams(window.location.search);
       const forceStatic =
         window.location.hostname.endsWith(".github.io") ||
-        new URLSearchParams(window.location.search).get("mode") === "static";
+        params.get("mode") === "static";
+
+      if (params.get("mode") === "stage") {
+        setStageMode(true, false);
+      }
 
       if (forceStatic && staticConfigValid()) {
         await enterStaticMode();
@@ -1668,9 +2290,14 @@
       }
 
       try {
+        if (backendData.serverTime) {
+          const srvTs = Date.parse(backendData.serverTime);
+          if (Number.isFinite(srvTs)) clockOffsetMs = srvTs - Date.now();
+        }
         configured = Boolean(backendData.configured);
         confirmedState = { ...backendData.state };
         applyState(backendData.state, { animate: false });
+        hasCompletedInitialSync = true;
       } catch {
         setConnection("offline");
       }
@@ -1691,17 +2318,20 @@
   }
 
   // ---------- Boot ----------
+  applyTheme(getTheme(), false);
+  updateSoundButtonUI();
   renderState();
   applyAdminUI();
   setConnection("connecting");
   loadInitial();
 
   window.setInterval(() => {
-    if (!staticMode) refreshState();
+    if (!staticMode && !document.hidden) refreshState();
   }, 30_000);
 
   document.addEventListener("visibilitychange", () => {
     document.body.classList.toggle("is-page-hidden", document.hidden);
+    syncElapsedInterval();
     if (!document.hidden) {
       if (staticMode) {
         if (Date.now() - lastStateSeenAt > VISIBILITY_SYNC_STALE_MS) {
@@ -1713,8 +2343,40 @@
     }
   });
 
+  window.addEventListener("pagehide", () => {
+    window.clearTimeout(sseRetryTimer);
+    if (eventSource) {
+      eventSource.close();
+      eventSource = null;
+    }
+    if (staticClient) {
+      try {
+        staticClient.end(true);
+      } catch {
+        // Ignore.
+      }
+      staticClient = null;
+    }
+  });
+
+  window.addEventListener("pageshow", (pageEvent) => {
+    if (!pageEvent.persisted) return;
+    if (staticMode) connectStaticMqtt();
+    else {
+      refreshState();
+      connectStream();
+    }
+  });
+
   window.addEventListener("online", () => {
-    if (staticMode) staticRequestSync(true);
-    else refreshState();
+    if (staticMode) {
+      mqttReconnectCount = 0;
+      if (!staticClient || !staticClient.connected) connectStaticMqtt();
+      else staticRequestSync(true);
+    } else {
+      sseFailCount = 0;
+      refreshState();
+      if (!eventSource || eventSource.readyState === EventSource.CLOSED) connectStream();
+    }
   });
 })();
