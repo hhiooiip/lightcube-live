@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>第七届光立方大赛 · 决赛答辩现场进度</title>
   <meta name="description" content="第七届光立方大赛决赛答辩现场进度，实时查看当前进行到第几组、下一组队伍与完整答辩顺序。">
-  <meta name="theme-color" content="#05060f">
+  <meta name="theme-color" content="#f6f7f9">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <link rel="preload" href="./fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./styles.css">
@@ -15,8 +15,6 @@
   <script src="./js/app.js" defer></script>
 </head>
 <body data-status="upcoming">
-  <div class="backdrop" aria-hidden="true"></div>
-
   <div class="page">
     <header class="site-header">
       <a class="brand" href="./" aria-label="第七届光立方大赛 决赛现场">
@@ -96,35 +94,12 @@
             </div>
           </div>
         </div>
-
-        <aside class="hero-visual" aria-hidden="true">
-          <span class="visual-tag">LIGHT CUBE · 07</span>
-          <div class="visual-aura"></div>
-          <div class="orbit orbit-a"></div>
-          <div class="orbit orbit-b"></div>
-          <div class="cube-stage">
-            <div class="cube">
-              <span class="cube-face face-front"></span>
-              <span class="cube-face face-back"></span>
-              <span class="cube-face face-right"></span>
-              <span class="cube-face face-left"></span>
-              <span class="cube-face face-top"></span>
-              <span class="cube-face face-bottom"></span>
-              <span class="cube-core"></span>
-            </div>
-          </div>
-          <span class="spark spark-1"></span>
-          <span class="spark spark-2"></span>
-          <span class="spark spark-3"></span>
-          <span class="spark spark-4"></span>
-          <div class="visual-caption"><span class="caption-dot"></span>光立方 · 让创意发光</div>
-        </aside>
       </section>
 
       <section class="overview-grid" aria-label="接下来与现场数据">
         <article class="next-card" id="nextCard">
           <div class="next-index">
-            <small id="nextIndexLabel">UP NEXT</small>
+            <small id="nextIndexLabel">下一组</small>
             <b id="nextIndexNumber">01</b>
           </div>
           <div class="next-info">
@@ -157,10 +132,7 @@
 
       <section class="order-section" aria-labelledby="orderTitle">
         <header class="section-head">
-          <div>
-            <span class="eyebrow">ORDER OF PRESENTATION</span>
-            <h2 id="orderTitle">答辩顺序</h2>
-          </div>
+          <h2 id="orderTitle">答辩顺序</h2>
           <div class="legend" aria-hidden="true">
             <span><i class="lg-done"></i>已完成</span>
             <span><i class="lg-current"></i>进行中</span>
@@ -217,7 +189,7 @@
   <aside class="admin-dock" id="adminDock" aria-label="管理员控制台" hidden>
     <div class="dock-head">
       <div class="dock-title">
-        <span class="dock-kicker">ADMIN CONTROL</span>
+        <span class="dock-kicker">管理员</span>
         <strong>现场进度控制</strong>
       </div>
       <span class="dock-sync" id="dockSync" role="status" aria-live="polite">已同步</span>
