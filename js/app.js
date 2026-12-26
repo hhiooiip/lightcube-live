@@ -107,6 +107,14 @@
   let helloTopic = "";
   let latestSignedMessage = null;
   let lastValidStateAt = 0;
+  let mqttLibraryPromise = null;
+
+  // Resolves once the backend probe has decided between API mode and static MQTT mode.
+  let modeReady;
+  let markModeReady;
+  modeReady = new Promise((resolve) => {
+    markModeReady = resolve;
+  });
 
   const pad = (value) => String(value).padStart(2, "0");
 
@@ -548,6 +556,8 @@
     modalSubmit.textContent = modalMode === "setup" ? "正在设置…" : "正在登录…";
 
     try {
+      // If the page was just opened, let the backend probe finish before choosing API vs static login.
+      await modeReady;
       if (staticMode) {
         await staticAdminLogin(password);
       } else {
@@ -910,11 +920,40 @@
     }
   }
 
-  function connectStaticMqtt() {
-    if (!window.mqtt || typeof window.mqtt.connect !== "function") {
+  function loadMqttLibrary() {
+    if (window.mqtt && typeof window.mqtt.connect === "function") return Promise.resolve(true);
+    if (!mqttLibraryPromise) {
+      mqttLibraryPromise = new Promise((resolve) => {
+        const script = document.createElement("script");
+        script.src = "./js/vendor/mqtt.min.js?v=4";
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          resolve(Boolean(window.mqtt && window.mqtt.connect));
+        };
+        script.onload = finish;
+        script.onerror = finish;
+        window.setTimeout(finish, 15000);
+        document.head.appendChild(script);
+      });
+    }
+    return mqttLibraryPromise;
+  }
+
+  async function connectStaticMqtt() {
+    if (!staticConfig) {
       setConnection("offline");
       return;
     }
+    setConnection("connecting");
+    // mqtt.min.js is loaded on demand so the page and admin login stay usable while it downloads.
+    if (!(await loadMqttLibrary())) {
+      setConnection("offline");
+      return;
+    }
+    if (!staticMode || !staticConfig) return;
+
     if (staticClient) {
       try {
         staticClient.end(true);
@@ -1074,45 +1113,49 @@
   }
 
   async function loadInitial() {
-    // Probe the same-origin backend first; GitHub Pages has none, so it falls back to static MQTT mode.
-    let backendData = null;
     try {
-      const probe = await fetch(apiEndpoint("/api/state"), {
-        credentials: "same-origin",
-        cache: "no-store",
-        headers: { Accept: "application/json" }
-      });
-      const contentType = probe.headers.get("content-type") || "";
-      if (probe.ok && contentType.includes("application/json")) {
-        const data = await probe.json();
-        if (data && data.state) backendData = data;
+      // Probe the same-origin backend first; GitHub Pages has none, so it falls back to static MQTT mode.
+      let backendData = null;
+      try {
+        const probe = await fetch(apiEndpoint("/api/state"), {
+          credentials: "same-origin",
+          cache: "no-store",
+          headers: { Accept: "application/json" }
+        });
+        const contentType = probe.headers.get("content-type") || "";
+        if (probe.ok && contentType.includes("application/json")) {
+          const data = await probe.json();
+          if (data && data.state) backendData = data;
+        }
+      } catch {
+        backendData = null;
       }
-    } catch {
-      backendData = null;
-    }
 
-    if (!backendData) {
-      await enterStaticMode();
-      return;
-    }
+      if (!backendData) {
+        await enterStaticMode();
+        return;
+      }
 
-    try {
-      configured = Boolean(backendData.configured);
-      applyState(backendData.state, { animate: false });
-    } catch {
-      setConnection("offline");
-    }
+      try {
+        configured = Boolean(backendData.configured);
+        applyState(backendData.state, { animate: false });
+      } catch {
+        setConnection("offline");
+      }
 
-    try {
-      const session = await api("/api/admin/session");
-      configured = Boolean(session.configured);
-      authenticated = Boolean(session.authenticated);
-    } catch {
-      authenticated = false;
-    }
+      try {
+        const session = await api("/api/admin/session");
+        configured = Boolean(session.configured);
+        authenticated = Boolean(session.authenticated);
+      } catch {
+        authenticated = false;
+      }
 
-    applyAdminUI();
-    connectStream();
+      applyAdminUI();
+      connectStream();
+    } finally {
+      markModeReady();
+    }
   }
 
   function refreshNow() {
