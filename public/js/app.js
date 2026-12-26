@@ -65,6 +65,7 @@
 
   const statProgressNum = $("statProgressNum");
   const statViewers = $("statViewers");
+  const statViewersUnit = $("statViewersUnit");
 
   const teamGrid = $("teamGrid");
 
@@ -111,6 +112,18 @@
   let submitBusy = false;
   let loggingOut = false;
   let toastTimer = 0;
+
+  // Static mode (GitHub Pages): no backend, state is signed and synced over MQTT.
+  let staticMode = false;
+  let staticConfig = null;
+  let staticPrivateKey = null;
+  let staticPublicKey = null;
+  let staticClient = null;
+  let staticClientId = "";
+  let stateTopic = "";
+  let helloTopic = "";
+  let latestSignedMessage = null;
+  let lastValidStateAt = 0;
 
   const pad = (value) => String(value).padStart(2, "0");
 
@@ -191,11 +204,15 @@
     }, 2600);
   }
 
+  function apiEndpoint(pathname) {
+    return pathname.startsWith("/api/") ? `./api/${pathname.slice(5)}` : pathname;
+  }
+
   async function api(path, options = {}) {
     const { headers, ...rest } = options;
     let response;
     try {
-      response = await fetch(path, {
+      response = await fetch(apiEndpoint(path), {
         credentials: "same-origin",
         cache: "no-store",
         ...rest,
@@ -386,6 +403,12 @@
   }
 
   function renderPresence() {
+    if (staticMode) {
+      statViewersUnit.hidden = true;
+      statViewers.textContent = "实时";
+      return;
+    }
+    statViewersUnit.hidden = false;
     statViewers.textContent = viewers > 0 ? String(viewers) : "—";
   }
 
@@ -428,17 +451,21 @@
     updateDockControls();
 
     try {
-      const data = await api("/api/state", {
-        method: "PATCH",
-        body: JSON.stringify(patch)
-      });
-      if (data.state) applyState(data.state, { animate: true });
+      if (staticMode) {
+        await commitStaticState(patch);
+      } else {
+        const data = await api("/api/state", {
+          method: "PATCH",
+          body: JSON.stringify(patch)
+        });
+        if (data.state) applyState(data.state, { animate: true });
+      }
       dockSync.classList.remove("is-saving");
       dockSync.textContent = "已同步";
       showToast("进度已同步给所有观众");
     } catch (error) {
       dockSync.classList.remove("is-saving");
-      if (error.status === 401) {
+      if (!staticMode && error.status === 401) {
         authenticated = false;
         applyAdminUI();
         openModal("login");
@@ -481,12 +508,15 @@
   async function logout() {
     if (loggingOut) return;
     loggingOut = true;
-    try {
-      await api("/api/admin/logout", { method: "POST" });
-    } catch {
-      // Logging out locally is still the right move if the request fails.
+    if (!staticMode) {
+      try {
+        await api("/api/admin/logout", { method: "POST" });
+      } catch {
+        // Logging out locally is still the right move if the request fails.
+      }
     }
     loggingOut = false;
+    staticPrivateKey = null;
     authenticated = false;
     applyAdminUI();
     showToast("已退出管理员模式");
@@ -580,22 +610,26 @@
     modalSubmit.textContent = modalMode === "setup" ? "正在设置…" : "正在登录…";
 
     try {
-      await api(endpoint, {
-        method: "POST",
-        body: JSON.stringify({ password })
-      });
+      if (staticMode) {
+        await staticAdminLogin(password);
+      } else {
+        await api(endpoint, {
+          method: "POST",
+          body: JSON.stringify({ password })
+        });
+      }
       configured = true;
       authenticated = true;
       closeModal();
       applyAdminUI();
       showToast(modalMode === "setup" ? "管理员密码已设置，已进入管理模式" : "已进入管理员模式");
     } catch (error) {
-      if (error.code === "SETUP_REQUIRED") {
+      if (!staticMode && error.code === "SETUP_REQUIRED") {
         configured = false;
         openModal("setup");
         return;
       }
-      if (error.code === "ALREADY_CONFIGURED") {
+      if (!staticMode && error.code === "ALREADY_CONFIGURED") {
         configured = true;
         openModal("login");
         formError.textContent = "管理员密码已设置，请直接登录";
@@ -689,6 +723,349 @@
   });
 
   // ---------- Live updates ----------
+  // Static mode (GitHub Pages): signed state over MQTT, no backend server.
+  function staticConfigValid() {
+    const config = window.LIGHTCUBE_STATIC;
+    return Boolean(
+      config &&
+        config.brokerUrl &&
+        config.channel &&
+        config.publicJwk &&
+        config.initialMessage &&
+        config.encryptedPrivateKey
+    );
+  }
+
+  function canonicalState(next) {
+    return `v1|${next.current}|${next.status}|${next.updatedAt}`;
+  }
+
+  function toBase64Url(bytes) {
+    let binary = "";
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return window.btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  function base64UrlToBytes(value) {
+    const normalized = String(value).replace(/-/g, "+").replace(/_/g, "/");
+    const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
+    const binary = window.atob(padded);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  }
+
+  function validStateShape(next) {
+    return Boolean(
+      next &&
+        Number.isInteger(Number(next.current)) &&
+        Number(next.current) >= 1 &&
+        Number(next.current) <= TOTAL &&
+        STATUS[next.status] &&
+        typeof next.updatedAt === "string" &&
+        next.updatedAt.length > 0
+    );
+  }
+
+  async function ensureStaticPublicKey() {
+    if (staticPublicKey) return staticPublicKey;
+    staticPublicKey = await window.crypto.subtle.importKey(
+      "jwk",
+      staticConfig.publicJwk,
+      { name: "ECDSA", namedCurve: "P-256" },
+      false,
+      ["verify"]
+    );
+    return staticPublicKey;
+  }
+
+  async function verifySignedMessage(message) {
+    if (!message || message.v !== 1 || !validStateShape(message.state) || typeof message.sig !== "string") {
+      return false;
+    }
+    if (!window.crypto || !window.crypto.subtle) return false;
+    try {
+      const key = await ensureStaticPublicKey();
+      const normalized = {
+        current: Number(message.state.current),
+        status: message.state.status,
+        updatedAt: message.state.updatedAt
+      };
+      return await window.crypto.subtle.verify(
+        { name: "ECDSA", hash: "SHA-256" },
+        key,
+        base64UrlToBytes(message.sig),
+        new TextEncoder().encode(canonicalState(normalized))
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  function staticCacheKey() {
+    return `lightcube_static_v1_${staticConfig.channel}`;
+  }
+
+  function readStaticCache() {
+    try {
+      const raw = window.localStorage.getItem(staticCacheKey());
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function saveStaticCache(message) {
+    try {
+      window.localStorage.setItem(staticCacheKey(), JSON.stringify(message));
+    } catch {
+      // Storage may be unavailable in private mode; realtime still works.
+    }
+  }
+
+  async function acceptStaticMessage(message, animate = true) {
+    if (!(await verifySignedMessage(message))) return false;
+    const normalized = {
+      v: 1,
+      state: {
+        current: Number(message.state.current),
+        status: message.state.status,
+        updatedAt: message.state.updatedAt
+      },
+      sig: message.sig
+    };
+    latestSignedMessage = normalized;
+    lastValidStateAt = Date.now();
+    saveStaticCache(normalized);
+    applyState(normalized.state, { animate });
+    return true;
+  }
+
+  async function staticAdminLogin(password) {
+    if (!window.crypto || !window.crypto.subtle) {
+      throw new Error("当前页面环境不支持管理员登录，请使用 HTTPS 打开");
+    }
+    const encrypted = staticConfig.encryptedPrivateKey;
+    try {
+      const baseKey = await window.crypto.subtle.importKey(
+        "raw",
+        new TextEncoder().encode(password),
+        "PBKDF2",
+        false,
+        ["deriveKey"]
+      );
+      const aesKey = await window.crypto.subtle.deriveKey(
+        {
+          name: "PBKDF2",
+          salt: base64UrlToBytes(encrypted.salt),
+          iterations: encrypted.iterations,
+          hash: "SHA-256"
+        },
+        baseKey,
+        { name: "AES-GCM", length: 256 },
+        false,
+        ["decrypt"]
+      );
+      const plain = await window.crypto.subtle.decrypt(
+        { name: "AES-GCM", iv: base64UrlToBytes(encrypted.iv) },
+        aesKey,
+        base64UrlToBytes(encrypted.data)
+      );
+      const privateJwk = JSON.parse(new TextDecoder().decode(plain));
+      staticPrivateKey = await window.crypto.subtle.importKey(
+        "jwk",
+        privateJwk,
+        { name: "ECDSA", namedCurve: "P-256" },
+        false,
+        ["sign"]
+      );
+    } catch {
+      staticPrivateKey = null;
+      throw new Error("密码不正确，请重新输入");
+    }
+  }
+
+  async function commitStaticState(patch) {
+    if (!staticPrivateKey) throw new Error("请先登录管理员");
+    if (!staticClient || !staticClient.connected) throw new Error("实时通道尚未连接，请稍后重试");
+
+    const current = patch.current !== undefined ? Number(patch.current) : state.current;
+    const status = patch.status !== undefined ? patch.status : state.status;
+    if (!Number.isInteger(current) || current < 1 || current > TOTAL) {
+      throw new Error(`当前组别必须在 1 到 ${TOTAL} 之间`);
+    }
+    if (!STATUS[status]) throw new Error("现场状态不正确");
+
+    const nextState = { current, status, updatedAt: new Date().toISOString() };
+    const signature = await window.crypto.subtle.sign(
+      { name: "ECDSA", hash: "SHA-256" },
+      staticPrivateKey,
+      new TextEncoder().encode(canonicalState(nextState))
+    );
+    const message = { v: 1, state: nextState, sig: toBase64Url(new Uint8Array(signature)) };
+
+    await new Promise((resolve, reject) => {
+      let settled = false;
+      const timer = window.setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        reject(new Error("同步超时，请重试"));
+      }, 4000);
+      staticClient.publish(stateTopic, JSON.stringify(message), { qos: 1, retain: false }, (error) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        if (error) reject(new Error("同步失败，请检查网络后重试"));
+        else resolve();
+      });
+    });
+
+    latestSignedMessage = message;
+    lastValidStateAt = Date.now();
+    saveStaticCache(message);
+    applyState(nextState, { animate: true });
+    return nextState;
+  }
+
+  function staticRequestSync() {
+    if (!staticMode || !staticClient || !staticClient.connected) return;
+    staticClient.publish(
+      helloTopic,
+      JSON.stringify({ type: "hello", from: staticClientId, ts: Date.now() }),
+      { qos: 0 }
+    );
+  }
+
+  function handleStaticMessage(topic, payload) {
+    if (!staticMode || !staticConfig) return;
+
+    let message;
+    try {
+      message = JSON.parse(new TextDecoder().decode(payload));
+    } catch {
+      return;
+    }
+
+    if (topic === stateTopic) {
+      if (!message || message.v !== 1 || !message.state || typeof message.sig !== "string") return;
+      if (!validStateShape(message.state)) return;
+      const incomingTs = Date.parse(message.state.updatedAt);
+      const currentTs = latestSignedMessage ? Date.parse(latestSignedMessage.state.updatedAt) : 0;
+      if (Number.isFinite(incomingTs) && Number.isFinite(currentTs) && currentTs > 0 && incomingTs <= currentTs) {
+        return;
+      }
+      acceptStaticMessage(message, true).catch(() => {});
+      return;
+    }
+
+    if (topic === helloTopic) {
+      if (!message || message.type !== "hello" || message.from === staticClientId) return;
+      const receivedAt = Date.now();
+      const isAdmin = Boolean(staticPrivateKey && authenticated);
+      const delay = isAdmin ? 50 + Math.random() * 90 : 650 + Math.random() * 550;
+      window.setTimeout(() => {
+        if (!staticClient || !staticClient.connected) return;
+        if (lastValidStateAt >= receivedAt) return;
+        if (!latestSignedMessage) return;
+        staticClient.publish(stateTopic, JSON.stringify(latestSignedMessage), { qos: 0 });
+      }, delay);
+    }
+  }
+
+  function connectStaticMqtt() {
+    if (!window.mqtt || typeof window.mqtt.connect !== "function") {
+      setConnection("offline");
+      return;
+    }
+    if (staticClient) {
+      try {
+        staticClient.end(true);
+      } catch {
+        // already closed
+      }
+      staticClient = null;
+    }
+
+    staticClientId = `lc_${Math.random().toString(16).slice(2, 12)}${Date.now().toString(36)}`;
+    setConnection("connecting");
+
+    let client;
+    try {
+      client = window.mqtt.connect(staticConfig.brokerUrl, {
+        clientId: staticClientId,
+        clean: true,
+        reconnectPeriod: 4000,
+        connectTimeout: 10000,
+        keepalive: 30
+      });
+    } catch {
+      setConnection("offline");
+      return;
+    }
+    staticClient = client;
+
+    client.on("connect", () => {
+      if (staticClient !== client) return;
+      client.subscribe([stateTopic, helloTopic], { qos: 0 }, (error) => {
+        if (staticClient !== client) return;
+        if (error) {
+          setConnection("connecting");
+          return;
+        }
+        everConnected = true;
+        setConnection("live");
+        // Ask the admin (or any viewer holding the signed state) for the latest progress.
+        staticRequestSync();
+      });
+    });
+
+    client.on("message", (topic, payload) => {
+      if (staticClient !== client) return;
+      handleStaticMessage(topic, payload);
+    });
+
+    const markReconnecting = () => {
+      if (staticClient === client) setConnection("connecting");
+    };
+    client.on("reconnect", markReconnecting);
+    client.on("close", markReconnecting);
+    client.on("error", markReconnecting);
+  }
+
+  async function enterStaticMode() {
+    staticMode = true;
+    staticConfig = staticConfigValid() ? window.LIGHTCUBE_STATIC : null;
+    if (!staticConfig) {
+      setConnection("offline");
+      return;
+    }
+
+    stateTopic = `lightcube/${staticConfig.channel}/state`;
+    helloTopic = `lightcube/${staticConfig.channel}/hello`;
+    configured = true;
+    authenticated = false;
+    viewers = 0;
+
+    // Embedded initial signed state gives an instant first paint.
+    await acceptStaticMessage(staticConfig.initialMessage, false).catch(() => {});
+    const cached = readStaticCache();
+    if (cached) {
+      try {
+        const cachedTs = Date.parse(cached && cached.state ? cached.state.updatedAt : "");
+        const currentTs = Date.parse(latestSignedMessage ? latestSignedMessage.state.updatedAt : "");
+        if (Number.isFinite(cachedTs) && (!Number.isFinite(currentTs) || cachedTs > currentTs)) {
+          await acceptStaticMessage(cached, false);
+        }
+      } catch {
+        // Ignore unusable cached state.
+      }
+    }
+
+    applyAdminUI();
+    renderPresence();
+    connectStaticMqtt();
+  }
+
   function connectStream() {
     if (!("EventSource" in window)) {
       setConnection("offline");
@@ -697,7 +1074,7 @@
     if (eventSource) eventSource.close();
     setConnection("connecting");
 
-    const source = new EventSource("/api/stream");
+    const source = new EventSource(apiEndpoint("/api/stream"));
     eventSource = source;
 
     source.addEventListener("open", () => {
@@ -742,6 +1119,7 @@
   }
 
   async function refreshState() {
+    if (staticMode) return;
     try {
       const data = await api("/api/state");
       applyState(data.state, { animate: true });
@@ -756,11 +1134,32 @@
   }
 
   async function loadInitial() {
+    // Probe the same-origin backend first; GitHub Pages has none, so it falls back to static MQTT mode.
+    let backendData = null;
     try {
-      const data = await api("/api/state");
-      configured = Boolean(data.configured);
-      viewers = Math.max(0, Number(data.viewers) || 0);
-      applyState(data.state, { animate: false });
+      const probe = await fetch(apiEndpoint("/api/state"), {
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { Accept: "application/json" }
+      });
+      const contentType = probe.headers.get("content-type") || "";
+      if (probe.ok && contentType.includes("application/json")) {
+        const data = await probe.json();
+        if (data && data.state) backendData = data;
+      }
+    } catch {
+      backendData = null;
+    }
+
+    if (!backendData) {
+      await enterStaticMode();
+      return;
+    }
+
+    try {
+      configured = Boolean(backendData.configured);
+      viewers = Math.max(0, Number(backendData.viewers) || 0);
+      applyState(backendData.state, { animate: false });
       renderPresence();
     } catch {
       setConnection("offline");
@@ -778,6 +1177,11 @@
     connectStream();
   }
 
+  function refreshNow() {
+    if (staticMode) staticRequestSync();
+    else refreshState();
+  }
+
   // ---------- Boot ----------
   renderState();
   renderPresence();
@@ -785,9 +1189,9 @@
   setConnection("connecting");
   loadInitial();
 
-  window.setInterval(refreshState, 30_000);
+  window.setInterval(refreshNow, 30_000);
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) refreshState();
+    if (!document.hidden) refreshNow();
   });
-  window.addEventListener("online", refreshState);
+  window.addEventListener("online", refreshNow);
 })();

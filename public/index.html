@@ -6,18 +6,20 @@
   <title>第七届光立方大赛 · 决赛答辩现场进度</title>
   <meta name="description" content="第七届光立方大赛决赛答辩现场进度，实时查看当前进行到第几组、下一组队伍与完整答辩顺序。">
   <meta name="theme-color" content="#05060f">
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <link rel="preload" href="/fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/styles.css">
-  <script src="/js/teams.js" defer></script>
-  <script src="/js/app.js" defer></script>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="preload" href="./fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./js/teams.js" defer></script>
+  <script src="./js/static-config.js" defer></script>
+  <script src="./js/vendor/mqtt.min.js" defer></script>
+  <script src="./js/app.js" defer></script>
 </head>
 <body data-status="upcoming">
   <div class="backdrop" aria-hidden="true"></div>
 
   <div class="page">
     <header class="site-header">
-      <a class="brand" href="/" aria-label="第七届光立方大赛 决赛现场">
+      <a class="brand" href="./" aria-label="第七届光立方大赛 决赛现场">
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 32 32" fill="none">
             <path d="M16 3.5 27 9.8v12.4L16 28.5 5 22.2V9.8L16 3.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
@@ -148,7 +150,7 @@
           </div>
           <div class="stat">
             <span>在线观看</span>
-            <b><span id="statViewers">—</span><small> 人</small></b>
+            <b><span id="statViewers">—</span><small id="statViewersUnit"> 人</small></b>
           </div>
         </div>
       </section>
