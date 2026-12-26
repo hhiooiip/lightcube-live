@@ -426,7 +426,7 @@
       }
       dockSync.classList.remove("is-saving");
       dockSync.textContent = "已同步";
-      showToast("进度已同步给所有观众");
+      showToast("进度已更新");
     } catch (error) {
       dockSync.classList.remove("is-saving");
       if (!staticMode && error.status === 401) {
@@ -512,7 +512,7 @@
       modalSubmit.textContent = "设置并进入管理";
     } else {
       modalTitle.textContent = "管理员登录";
-      modalSub.textContent = "登录后可手动切换当前答辩组别与现场状态，所有观众页面会立即同步。";
+      modalSub.textContent = "登录后可手动切换当前答辩组别与现场状态，所有已打开的页面会立即同步。";
       loginFields.hidden = false;
       setupFields.hidden = true;
       setupConfirmField.hidden = true;
@@ -943,7 +943,7 @@
     if (!mqttLibraryPromise) {
       mqttLibraryPromise = new Promise((resolve) => {
         const script = document.createElement("script");
-        script.src = "./js/vendor/mqtt.min.js?v=8";
+        script.src = "./js/vendor/mqtt.min.js?v=9";
         let done = false;
         const finish = () => {
           if (done) return;
@@ -1030,7 +1030,7 @@
   function loadStaticConfigScript() {
     return new Promise((resolve) => {
       const script = document.createElement("script");
-      script.src = `./js/static-config.js?v=8&retry=${Date.now()}`;
+      script.src = `./js/static-config.js?v=9&retry=${Date.now()}`;
       let done = false;
       const finish = () => {
         if (done) return;
